@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <circle cx="32" cy="32" r="30" fill="#0B0B0B" stroke="#FCBA25" stroke-width="3.5" />
+  <circle cx="32" cy="32" r="24" stroke="#FCBA25" stroke-opacity="0.3" stroke-width="1" />
+  <text x="32" y="34" text-anchor="middle" fill="#FCBA25" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="18" letter-spacing="1">G30</text>
+  <text x="32" y="47" text-anchor="middle" fill="#F5F1EA" font-family="monospace" font-weight="700" font-size="7.5" letter-spacing="1.2">ESTÉTICA</text>
+</svg>

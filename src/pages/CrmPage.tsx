@@ -1,0 +1,2243 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  Calendar,
+  Camera,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  DollarSign,
+  FileText,
+  GripVertical,
+  KeyRound,
+  LayoutGrid,
+  Lock,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Palette,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  buildWhatsAppUrl,
+  SERVICES,
+  TIME_SLOTS,
+  VEHICLE_SIZES,
+} from '../data/siteData';
+import {
+  createAttendantOnServer,
+  DEFAULT_SERVICE_PRICES,
+  deleteAttendantOnServer,
+  getServicePriceByName,
+  hydrateStoreFromServer,
+  loadAttendants,
+  loadCrmOrders,
+  loadCrmSession,
+  loadCustomerQuotes,
+  loadOwnerProfile,
+  loadPreBookings,
+  loadServicePrices,
+  loginCrmUser,
+  resetOrdersStoreAsync,
+  saveCrmOrders,
+  saveCrmSession,
+  saveCustomerQuotes,
+  savePreBookings,
+  saveServicePrices,
+  STAGES,
+  todayIsoDate,
+  toggleAttendantOnServer,
+  updateOwnerOnServer,
+  type AttendantAccount,
+  type CrmOrder,
+  type CrmSessionUser,
+  type CustomerQuote,
+  type KanbanStage,
+  type OwnerProfile,
+  type PreBooking,
+} from '../data/ordersStore';
+import type { AppRoute } from '../components/Header';
+import { BorderBeam } from '../components/BorderBeam';
+import { JuninLogo } from '../components/JuninLogo';
+import { SiteEditorPanel } from '../components/SiteEditorPanel';
+
+interface CrmPageProps {
+  onNavigate: (route: AppRoute) => void;
+}
+
+type CrmTab =
+  | 'patio'
+  | 'orcamentos'
+  | 'pre-agendados'
+  | 'agenda'
+  | 'clientes'
+  | 'revisoes'
+  | 'atendentes'
+  | 'atendimentos'
+  | 'precos'
+  | 'edicao'
+  | 'financeiro'
+  | 'conta';
+
+const MONTH_OPTIONS = [
+  { num: 1, label: 'Jan' },
+  { num: 2, label: 'Fev' },
+  { num: 3, label: 'Mar' },
+  { num: 4, label: 'Abr' },
+  { num: 5, label: 'Mai' },
+  { num: 6, label: 'Jun' },
+  { num: 7, label: 'Jul' },
+  { num: 8, label: 'Ago' },
+  { num: 9, label: 'Set' },
+  { num: 10, label: 'Out' },
+  { num: 11, label: 'Nov' },
+  { num: 12, label: 'Dez' },
+];
+
+const REACTIVATION_LIST = [
+  {
+    id: 'REV-01',
+    client: 'Henrique Alves',
+    vehicle: 'BMW X1 Branca',
+    plate: 'GYN-3F90',
+    lastService: 'Combo Vitrificação Automotiva (3 anos)',
+    daysAgo: 184,
+    phone: '(62) 99311-0909',
+  },
+];
+
+function formatBRL(val: number): string {
+  return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+}
+
+export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
+  const [ownerProfile, setOwnerProfile] = useState<OwnerProfile | null>(() => loadOwnerProfile());
+  const [sessionUser, setSessionUser] = useState<CrmSessionUser | null>(() => loadCrmSession());
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  // Owner account edit form
+  const [ownerNameInput, setOwnerNameInput] = useState(() => loadOwnerProfile()?.name || '');
+  const [ownerEmailInput, setOwnerEmailInput] = useState(() => loadOwnerProfile()?.email || '');
+  const [ownerPasswordInput, setOwnerPasswordInput] = useState('');
+  const [ownerPasswordConfirm, setOwnerPasswordConfirm] = useState('');
+  const [ownerSaveMsg, setOwnerSaveMsg] = useState('');
+  const [ownerSaveError, setOwnerSaveError] = useState('');
+
+  const [activeTab, setActiveTab] = useState<CrmTab>('patio');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const [orders, setOrders] = useState<CrmOrder[]>(() => loadCrmOrders());
+  const [preBookings, setPreBookings] = useState<PreBooking[]>(() => loadPreBookings());
+  const [quotes, setQuotes] = useState<CustomerQuote[]>(() => loadCustomerQuotes());
+  const [servicePrices, setServicePrices] = useState<Record<string, number>>(() =>
+    loadServicePrices()
+  );
+  const [attendants, setAttendants] = useState<AttendantAccount[]>(() => loadAttendants());
+
+  const [pricesSavedToast, setPricesSavedToast] = useState(false);
+  const [search, setSearch] = useState('');
+  const [draggedOs, setDraggedOs] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<KanbanStage | null>(null);
+
+  const [selectedOrder, setSelectedOrder] = useState<CrmOrder | null>(null);
+  const [newOsOpen, setNewOsOpen] = useState(false);
+
+  // New OS form state (supports multiple services)
+  const [newClient, setNewClient] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newVehicle, setNewVehicle] = useState('');
+  const [newPlate, setNewPlate] = useState('');
+  const [newSize, setNewSize] = useState('SUV');
+  const [newServices, setNewServices] = useState<string[]>([SERVICES[0].name]);
+  const [customServiceInput, setCustomServiceInput] = useState('');
+  const [newValue, setNewValue] = useState(() =>
+    String(DEFAULT_SERVICE_PRICES[SERVICES[0].id] ?? 2500)
+  );
+
+  // Attendants management state (Owner only)
+  const [newAttName, setNewAttName] = useState('');
+  const [newAttEmail, setNewAttEmail] = useState('');
+  const [newAttPassword, setNewAttPassword] = useState('');
+  const [attError, setAttError] = useState('');
+
+  // Atendimentos report filters (Owner only)
+  const currentYear = new Date().getFullYear();
+  const currentMonth = new Date().getMonth() + 1;
+  const [filterYear, setFilterYear] = useState<number>(currentYear);
+  const [selectedMonths, setSelectedMonths] = useState<number[]>([currentMonth]);
+  const [filterAttendantId, setFilterAttendantId] = useState<string>('all');
+
+  const serverHydratedRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    hydrateStoreFromServer().then((data) => {
+      if (!active) return;
+      if (data) {
+        if (Array.isArray(data.orders)) setOrders(data.orders);
+        if (Array.isArray(data.preBookings)) setPreBookings(data.preBookings);
+        if (Array.isArray(data.quotes)) setQuotes(data.quotes);
+        if (data.prices) setServicePrices(data.prices);
+        if (Array.isArray(data.attendants)) setAttendants(data.attendants);
+        if (data.ownerProfile) {
+          setOwnerProfile(data.ownerProfile);
+          setOwnerNameInput(data.ownerProfile.name);
+          setOwnerEmailInput(data.ownerProfile.email);
+        }
+      }
+      setTimeout(() => {
+        if (active) serverHydratedRef.current = true;
+      }, 50);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    saveCrmSession(sessionUser);
+  }, [sessionUser]);
+
+  useEffect(() => {
+    if (!serverHydratedRef.current) return;
+    saveCrmOrders(orders);
+  }, [orders]);
+
+  useEffect(() => {
+    if (!serverHydratedRef.current) return;
+    savePreBookings(preBookings);
+  }, [preBookings]);
+
+  useEffect(() => {
+    if (!serverHydratedRef.current) return;
+    saveCustomerQuotes(quotes);
+  }, [quotes]);
+
+  useEffect(() => {
+    if (!serverHydratedRef.current) return;
+    saveServicePrices(servicePrices);
+  }, [servicePrices]);
+
+  // If an attendant logs in while an owner-only tab is active, reset to patio
+  useEffect(() => {
+    if (
+      sessionUser?.role === 'attendant' &&
+      (activeTab === 'atendentes' ||
+        activeTab === 'atendimentos' ||
+        activeTab === 'precos' ||
+        activeTab === 'edicao' ||
+        activeTab === 'financeiro' ||
+        activeTab === 'conta')
+    ) {
+      setActiveTab('patio');
+    }
+  }, [sessionUser, activeTab]);
+
+  const filteredOrders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter(
+      (o) =>
+        o.client.toLowerCase().includes(q) ||
+        o.vehicle.toLowerCase().includes(q) ||
+        o.plate.toLowerCase().includes(q) ||
+        o.os.toLowerCase().includes(q)
+    );
+  }, [orders, search]);
+
+  const filteredQuotes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return quotes;
+    return quotes.filter(
+      (item) =>
+        item.client.toLowerCase().includes(q) ||
+        item.vehicle.toLowerCase().includes(q) ||
+        item.plate.toLowerCase().includes(q) ||
+        item.id.toLowerCase().includes(q)
+    );
+  }, [quotes, search]);
+
+  const filteredPreBookings = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return preBookings;
+    return preBookings.filter(
+      (item) =>
+        item.client.toLowerCase().includes(q) ||
+        item.vehicle.toLowerCase().includes(q) ||
+        item.plate.toLowerCase().includes(q) ||
+        item.id.toLowerCase().includes(q)
+    );
+  }, [preBookings, search]);
+
+  const carsInPatioCount = useMemo(
+    () => orders.filter((o) => o.stage !== 'Pronto' && o.stage !== 'Agendado').length,
+    [orders]
+  );
+
+  const totalRevenue = useMemo(
+    () => orders.reduce((acc, o) => acc + o.value, 0),
+    [orders]
+  );
+
+  // Available years for Atendimentos filter
+  const availableYears = useMemo(() => {
+    const yrs = new Set<number>([currentYear, currentYear - 1]);
+    orders.forEach((o) => {
+      if (o.createdDate) {
+        const y = Number(o.createdDate.slice(0, 4));
+        if (Number.isFinite(y) && y > 2000) yrs.add(y);
+      }
+    });
+    return Array.from(yrs).sort((a, b) => b - a);
+  }, [orders, currentYear]);
+
+  // Orders filtered by Year + Selected Months for Atendimentos report
+  const periodOrders = useMemo(() => {
+    return orders.filter((o) => {
+      const iso = o.createdDate || todayIsoDate();
+      const y = Number(iso.slice(0, 4));
+      const m = Number(iso.slice(5, 7));
+      if (y !== filterYear) return false;
+      if (selectedMonths.length > 0 && !selectedMonths.includes(m)) return false;
+      return true;
+    });
+  }, [orders, filterYear, selectedMonths]);
+
+  // Attendant performance aggregation
+  const attendantReports = useMemo(() => {
+    const list =
+      filterAttendantId === 'all'
+        ? attendants
+        : attendants.filter((a) => a.id === filterAttendantId);
+
+    const reports = list.map((att) => {
+      const attOrders = periodOrders.filter(
+        (o) =>
+          o.attendantId === att.id ||
+          (!o.attendantId && o.attendantName === att.name)
+      );
+      const totalValue = attOrders.reduce((sum, o) => sum + o.value, 0);
+
+      // Group by service type
+      const serviceBreakdownMap = new Map<string, { count: number; totalValue: number }>();
+      attOrders.forEach((o) => {
+        const perServiceShare =
+          o.services.length > 0 ? Math.round(o.value / o.services.length) : o.value;
+        o.services.forEach((srvName) => {
+          const prev = serviceBreakdownMap.get(srvName) || { count: 0, totalValue: 0 };
+          serviceBreakdownMap.set(srvName, {
+            count: prev.count + 1,
+            totalValue: prev.totalValue + perServiceShare,
+          });
+        });
+      });
+
+      const serviceBreakdown = Array.from(serviceBreakdownMap.entries()).map(
+        ([name, stats]) => ({
+          name,
+          count: stats.count,
+          totalValue: stats.totalValue,
+        })
+      );
+
+      return {
+        attendant: att,
+        orders: attOrders,
+        totalValue,
+        serviceBreakdown,
+      };
+    });
+
+    // Also include Owner-created orders if filterAttendantId === 'all' and any exist
+    if (filterAttendantId === 'all' && ownerProfile) {
+      const ownerOrders = periodOrders.filter((o) => o.attendantId === ownerProfile.id);
+      if (ownerOrders.length > 0) {
+        const ownerTotal = ownerOrders.reduce((sum, o) => sum + o.value, 0);
+        const ownerMap = new Map<string, { count: number; totalValue: number }>();
+        ownerOrders.forEach((o) => {
+          const share = o.services.length > 0 ? Math.round(o.value / o.services.length) : o.value;
+          o.services.forEach((srvName) => {
+            const prev = ownerMap.get(srvName) || { count: 0, totalValue: 0 };
+            ownerMap.set(srvName, { count: prev.count + 1, totalValue: prev.totalValue + share });
+          });
+        });
+        reports.push({
+          attendant: {
+            id: ownerProfile.id,
+            name: ownerProfile.name,
+            email: ownerProfile.email,
+            active: true,
+            createdAt: '-',
+          },
+          orders: ownerOrders,
+          totalValue: ownerTotal,
+          serviceBreakdown: Array.from(ownerMap.entries()).map(([name, s]) => ({
+            name,
+            count: s.count,
+            totalValue: s.totalValue,
+          })),
+        });
+      }
+    }
+
+    return reports;
+  }, [attendants, periodOrders, filterAttendantId, ownerProfile]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoggingIn(true);
+    setLoginError('');
+    const result = await loginCrmUser(email, password);
+    setLoggingIn(false);
+    if (result.user) {
+      setSessionUser(result.user);
+      setActiveTab('patio');
+      // Refresh state after login
+      const fresh = await hydrateStoreFromServer();
+      if (fresh) {
+        setOrders(fresh.orders);
+        setPreBookings(fresh.preBookings);
+        setQuotes(fresh.quotes);
+        setServicePrices(fresh.prices);
+        setAttendants(fresh.attendants);
+        if (fresh.ownerProfile) {
+          setOwnerProfile(fresh.ownerProfile);
+          setOwnerNameInput(fresh.ownerProfile.name);
+          setOwnerEmailInput(fresh.ownerProfile.email);
+        }
+      }
+    } else {
+      setLoginError(result.error || 'E-mail ou senha inválidos.');
+    }
+  };
+
+  const handleLogout = () => {
+    setSessionUser(null);
+    setEmail('');
+    setPassword('');
+    setLoginError('');
+  };
+
+  const moveOrderToStage = (osCode: string, nextStage: KanbanStage) => {
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.os === osCode
+          ? {
+              ...o,
+              stage: nextStage,
+              attendantId: o.attendantId || sessionUser?.id,
+              attendantName: o.attendantName || sessionUser?.name,
+            }
+          : o
+      )
+    );
+    if (selectedOrder?.os === osCode) {
+      setSelectedOrder((prev) => (prev ? { ...prev, stage: nextStage } : null));
+    }
+  };
+
+  const advanceStage = (order: CrmOrder) => {
+    const idx = STAGES.indexOf(order.stage);
+    if (idx < STAGES.length - 1) {
+      moveOrderToStage(order.os, STAGES[idx + 1]);
+    }
+  };
+
+  const handleResetDemo = async () => {
+    const reset = await resetOrdersStoreAsync();
+    setOrders(reset.orders);
+    setPreBookings(reset.preBookings);
+    setQuotes(reset.quotes);
+    setServicePrices(reset.prices);
+    setAttendants(reset.attendants);
+    if (reset.ownerProfile) {
+      setOwnerProfile(reset.ownerProfile);
+      setOwnerNameInput(reset.ownerProfile.name);
+      setOwnerEmailInput(reset.ownerProfile.email);
+    }
+    setSearch('');
+  };
+
+  const toggleNewService = (serviceName: string) => {
+    setNewServices((prev) => {
+      const next = prev.includes(serviceName)
+        ? prev.filter((s) => s !== serviceName)
+        : [...prev, serviceName];
+      const suggested = next.reduce(
+        (sum, name) => sum + getServicePriceByName(name, servicePrices),
+        0
+      );
+      if (suggested > 0) {
+        setNewValue(String(suggested));
+      }
+      return next;
+    });
+  };
+
+  const handleAddCustomService = () => {
+    const trimmed = customServiceInput.trim();
+    if (!trimmed) return;
+    if (!newServices.includes(trimmed)) {
+      setNewServices((prev) => [...prev, trimmed]);
+    }
+    setCustomServiceInput('');
+  };
+
+  const handleCreateOs = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newClient.trim() || !newVehicle.trim() || newServices.length === 0) return;
+    const maxNum = orders.reduce((max, o) => {
+      const m = Number(o.os.split('-')[1]);
+      return Number.isFinite(m) && m > max ? m : max;
+    }, 104);
+    const created: CrmOrder = {
+      os: `J85-${maxNum + 1}`,
+      plate: (newPlate.trim() || 'GOI-0A00').toUpperCase(),
+      vehicle: newVehicle.trim(),
+      client: newClient.trim(),
+      phone: newPhone.trim() || '(62) 99999-0000',
+      size: newSize,
+      stage: 'Agendado',
+      services: newServices,
+      value: Number(newValue) || 1500,
+      photosCount: 0,
+      intakeDate: 'Hoje · Recém-cadastrada',
+      estimatedDelivery: 'A definir na vistoria',
+      notes: 'OS criada pelo Painel do Pátio G30 Estética Automotiva.',
+      attendantId: sessionUser?.id,
+      attendantName: sessionUser?.name,
+      createdDate: todayIsoDate(),
+    };
+    setOrders((prev) => [created, ...prev]);
+    setNewClient('');
+    setNewPhone('');
+    setNewVehicle('');
+    setNewPlate('');
+    setNewServices([SERVICES[0].name]);
+    setCustomServiceInput('');
+    setNewOsOpen(false);
+    setActiveTab('patio');
+  };
+
+  const handleApproveQuoteToPre = (quote: CustomerQuote) => {
+    const maxPre = preBookings.reduce((max, p) => {
+      const m = Number(p.id.split('-')[1]);
+      return Number.isFinite(m) && m > max ? m : max;
+    }, 1);
+    const createdPre: PreBooking = {
+      id: `PRE-${String(maxPre + 1).padStart(2, '0')}`,
+      client: quote.client,
+      phone: quote.phone,
+      vehicle: quote.vehicle,
+      plate: quote.plate,
+      size: quote.size,
+      services: quote.services,
+      preferredDate: quote.preferredDate,
+      preferredTime: quote.preferredTime,
+      estimatedValue: quote.estimatedValue,
+      levaTraz: quote.levaTraz,
+      notes: quote.notes,
+      attendantId: sessionUser?.id,
+      attendantName: sessionUser?.name,
+    };
+    setPreBookings((prev) => [createdPre, ...prev]);
+    setQuotes((prev) => prev.filter((q) => q.id !== quote.id));
+    setActiveTab('pre-agendados');
+  };
+
+  const handleDeleteQuote = (quoteId: string) => {
+    setQuotes((prev) => prev.filter((q) => q.id !== quoteId));
+  };
+
+  const handleUpdateQuoteValue = (quoteId: string, value: number) => {
+    setQuotes((prev) =>
+      prev.map((q) => (q.id === quoteId ? { ...q, estimatedValue: Math.max(0, value) } : q))
+    );
+  };
+
+  const handleApprovePreBooking = (pre: PreBooking) => {
+    const maxNum = orders.reduce((max, o) => {
+      const m = Number(o.os.split('-')[1]);
+      return Number.isFinite(m) && m > max ? m : max;
+    }, 104);
+    const created: CrmOrder = {
+      os: `J85-${maxNum + 1}`,
+      plate: pre.plate,
+      vehicle: pre.vehicle,
+      client: pre.client,
+      phone: pre.phone,
+      size: pre.size,
+      stage: 'Agendado',
+      services: pre.services,
+      value: pre.estimatedValue,
+      photosCount: 0,
+      intakeDate: `${pre.preferredDate} às ${pre.preferredTime}`,
+      estimatedDelivery: 'Confirmar na entrada',
+      notes:
+        pre.notes ||
+        (pre.levaTraz ? 'Solicitado Leva e Traz em Goiânia.' : 'Entrega presencial na Setor Bueno.'),
+      attendantId: sessionUser?.id || pre.attendantId,
+      attendantName: sessionUser?.name || pre.attendantName,
+      createdDate: todayIsoDate(),
+    };
+    setOrders((prev) => [created, ...prev]);
+    setPreBookings((prev) => prev.filter((p) => p.id !== pre.id));
+    setActiveTab('patio');
+  };
+
+  const handlePriceChange = (serviceId: string, value: string) => {
+    const num = Math.max(0, Number(value) || 0);
+    setServicePrices((prev) => ({ ...prev, [serviceId]: num }));
+    setPricesSavedToast(true);
+    setTimeout(() => setPricesSavedToast(false), 1600);
+  };
+
+  const handleCreateAttendant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newAttName.trim();
+    const em = newAttEmail.trim().toLowerCase();
+    const pw = newAttPassword.trim();
+    if (!name || !em || !pw) {
+      setAttError('Preencha nome, e-mail de login e senha.');
+      return;
+    }
+    const result = await createAttendantOnServer(name, em, pw);
+    if (result.error) {
+      setAttError(result.error);
+      return;
+    }
+    if (result.attendants) {
+      setAttendants(result.attendants);
+    }
+    setNewAttName('');
+    setNewAttEmail('');
+    setNewAttPassword('');
+    setAttError('');
+  };
+
+  const toggleAttendantActive = async (attId: string) => {
+    const updated = await toggleAttendantOnServer(attId);
+    if (updated) setAttendants(updated);
+  };
+
+  const deleteAttendant = async (attId: string) => {
+    const updated = await deleteAttendantOnServer(attId);
+    if (updated) setAttendants(updated);
+  };
+
+  const handleUpdateOwnerAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextName = ownerNameInput.trim();
+    const nextEmail = ownerEmailInput.trim().toLowerCase();
+    if (!nextName || !nextEmail) {
+      setOwnerSaveError('Preencha o nome e o e-mail de acesso.');
+      setOwnerSaveMsg('');
+      return;
+    }
+    if (ownerPasswordInput && ownerPasswordInput !== ownerPasswordConfirm) {
+      setOwnerSaveError('A confirmação da nova senha não confere.');
+      setOwnerSaveMsg('');
+      return;
+    }
+    const result = await updateOwnerOnServer(
+      nextName,
+      nextEmail,
+      ownerPasswordInput.trim() || undefined
+    );
+    if (result.error) {
+      setOwnerSaveError(result.error);
+      setOwnerSaveMsg('');
+      return;
+    }
+    if (result.ownerProfile) {
+      setOwnerProfile(result.ownerProfile);
+      setSessionUser({
+        id: result.ownerProfile.id,
+        name: result.ownerProfile.name,
+        email: result.ownerProfile.email,
+        role: 'owner',
+      });
+    }
+    setOwnerPasswordInput('');
+    setOwnerPasswordConfirm('');
+    setOwnerSaveError('');
+    setOwnerSaveMsg('Login e senha do gerente atualizados com sucesso!');
+    setTimeout(() => setOwnerSaveMsg(''), 3000);
+  };
+
+  const toggleMonthFilter = (monthNum: number) => {
+    setSelectedMonths((prev) =>
+      prev.includes(monthNum)
+        ? prev.filter((m) => m !== monthNum)
+        : [...prev, monthNum].sort((a, b) => a - b)
+    );
+  };
+
+  if (!sessionUser) {
+    return (
+      <section className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-20">
+        <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-[#33270B] bg-[#0D0B07] p-6 sm:p-8">
+          <BorderBeam durationSec={9} />
+          <div className="relative z-10">
+            <div className="flex items-center justify-between">
+              <JuninLogo size="md" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#3A2B0A] bg-[#141007] px-3 py-1 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.16em] text-[#FCBA25]">
+                <Lock className="h-3 w-3" />
+                Acesso Interno
+              </span>
+            </div>
+
+            <h1 className="mt-6 font-[family-name:var(--font-display)] text-2xl text-[#F5F1EA]">
+              Painel do Pátio G30
+            </h1>
+            <p className="mt-2 text-xs leading-relaxed text-[#A89F95]">
+              Entre com a conta de <strong>Gerente / Dono</strong> ou com o login de{' '}
+              <strong>Atendente</strong> criado no painel.
+            </p>
+
+            <form onSubmit={handleLogin} className="mt-6 space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#D1C0A6]">E-mail / Login</label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="seu@junin85.com.br"
+                  className="mt-1.5 w-full rounded-xl border border-[#33270B] bg-black/75 px-3.5 py-2.5 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#D1C0A6]">Senha</label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••"
+                  className="mt-1.5 w-full rounded-xl border border-[#33270B] bg-black/75 px-3.5 py-2.5 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                />
+              </div>
+
+              {loginError && <p className="text-xs text-red-400">{loginError}</p>}
+
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="shiny-cta w-full py-3 text-xs font-semibold disabled:opacity-60"
+              >
+                <span className="shiny-cta-label">
+                  {loggingIn ? 'Autenticando...' : 'Entrar no Painel →'}
+                </span>
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="mt-5 inline-flex w-full items-center justify-center gap-1.5 text-xs text-[#A89F95] hover:text-[#F5F1EA]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Voltar ao site</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const isOwner = sessionUser.role === 'owner';
+
+  const SIDEBAR_ITEMS: {
+    id: CrmTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+    ownerOnly?: boolean;
+  }[] = [
+    { id: 'patio', label: 'Pátio', icon: LayoutGrid },
+    { id: 'orcamentos', label: 'Orçamentos de clientes', icon: FileText, badge: quotes.length || undefined },
+    { id: 'pre-agendados', label: 'Pré-agendados', icon: Clock, badge: preBookings.length || undefined },
+    { id: 'agenda', label: 'Agenda e Horários', icon: Calendar },
+    { id: 'clientes', label: 'Clientes e Garagem', icon: Users },
+    { id: 'revisoes', label: 'Revisões (6m)', icon: RefreshCw, badge: REACTIVATION_LIST.length },
+    { id: 'atendentes', label: 'Atendentes', icon: UserPlus, badge: attendants.length, ownerOnly: true },
+    { id: 'atendimentos', label: 'Atendimentos', icon: ClipboardList, ownerOnly: true },
+    { id: 'precos', label: 'Tabela de Preços', icon: DollarSign, ownerOnly: true },
+    { id: 'edicao', label: 'Edição do site', icon: Palette, ownerOnly: true },
+    { id: 'financeiro', label: 'Resumo Financeiro', icon: BarChart3, ownerOnly: true },
+    { id: 'conta', label: 'Minha Conta', icon: KeyRound, ownerOnly: true },
+  ];
+
+  const visibleSidebarItems = SIDEBAR_ITEMS.filter((item) => !item.ownerOnly || isOwner);
+
+  return (
+    <div className="flex min-h-screen bg-[#060504] text-[#F5F1EA]">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm lg:hidden"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+
+      {/* Left Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col justify-between border-r border-[#241D0B] bg-[#090805] transition-transform duration-200 lg:static lg:translate-x-0 ${
+          mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="overflow-y-auto">
+          {/* Sidebar Brand */}
+          <div className="flex items-center justify-between border-b border-[#241D0B] px-4 py-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab('patio')}
+              className="text-left"
+            >
+              <JuninLogo size="sm" />
+              <p className="mt-1 pl-10 font-[family-name:var(--font-mono)] text-[10px] text-[#FCBA25]">
+                {isOwner ? 'Gerência / Dono' : `Atendente · ${sessionUser.name.split(' ')[0]}`}
+              </p>
+            </button>
+            <button
+              type="button"
+              aria-label="Fechar menu"
+              onClick={() => setMobileNavOpen(false)}
+              className="rounded-lg p-1.5 text-[#A89F95] hover:text-white lg:hidden"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Nav Links */}
+          <nav className="space-y-1 p-3">
+            {visibleSidebarItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setMobileNavOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
+                    active
+                      ? 'border border-[#FCBA25]/45 bg-[#211907] text-[#F5F1EA]'
+                      : 'border border-transparent text-[#A89F95] hover:bg-[#141007] hover:text-[#F5F1EA]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Icon className={`h-4 w-4 ${active ? 'text-[#FCBA25]' : 'text-[#A89F95]'}`} />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FCBA25] px-1.5 font-[family-name:var(--font-mono)] text-[10px] font-bold text-black">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Sidebar Actions */}
+        <div className="space-y-2 border-t border-[#241D0B] p-3">
+          <div className="rounded-xl border border-[#241D0B] bg-black/50 px-3 py-2">
+            <p className="truncate text-xs font-semibold text-[#F5F1EA]">{sessionUser.name}</p>
+            <p className="truncate font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+              {sessionUser.email}
+            </p>
+          </div>
+
+          {isOwner && (
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="flex w-full items-center justify-center gap-2 rounded-full border border-[#3A2B0A] bg-[#141007] px-3 py-2 text-xs font-medium text-[#D1C0A6] transition-colors hover:border-[#FCBA25] hover:text-[#F5F1EA]"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-[#FCBA25]" />
+              <span>Resetar dados demo</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#FCBA25] transition-colors hover:bg-[#141007]"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sair / Trocar conta</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('/agendar')}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#A89F95] transition-colors hover:bg-[#141007] hover:text-[#F5F1EA]"
+          >
+            <Plus className="h-3.5 w-3.5 text-[#FCBA25]" />
+            <span>Agendamento público</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('/')}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#A89F95] transition-colors hover:bg-[#141007] hover:text-[#F5F1EA]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Voltar ao site</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Workspace */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Bar */}
+        <header className="flex flex-col justify-between gap-4 border-b border-[#241D0B] bg-[#080705] px-4 py-4 sm:px-6 lg:flex-row lg:items-center">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Abrir menu do painel"
+              onClick={() => setMobileNavOpen(true)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#3A2B0A] bg-[#141007] text-[#F5F1EA] lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div>
+              <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.2em] text-[#D1C0A6]">
+                G30 Estética Automotiva · {isOwner ? 'Visão do Dono' : `Atendente: ${sessionUser.name}`}
+              </p>
+              <h1 className="font-[family-name:var(--font-display)] text-xl text-[#F5F1EA] sm:text-2xl">
+                {activeTab === 'patio' && 'PAINEL DO PÁTIO'}
+                {activeTab === 'orcamentos' && 'ORÇAMENTOS DE CLIENTES'}
+                {activeTab === 'pre-agendados' && 'PRÉ-AGENDADOS'}
+                {activeTab === 'agenda' && 'AGENDA E HORÁRIOS'}
+                {activeTab === 'clientes' && 'CLIENTES E GARAGEM'}
+                {activeTab === 'revisoes' && 'REVISÕES (6 MESES)'}
+                {activeTab === 'atendentes' && 'CONTAS DE ATENDENTES'}
+                {activeTab === 'atendimentos' && 'ATENDIMENTOS POR ATENDENTE'}
+                {activeTab === 'precos' && 'TABELA DE PREÇOS'}
+                {activeTab === 'edicao' && 'EDIÇÃO DO SITE'}
+                {activeTab === 'financeiro' && 'RESUMO FINANCEIRO'}
+                {activeTab === 'conta' && 'MINHA CONTA (GERENTE)'}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 sm:w-64 sm:flex-none">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A89F95]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar cliente, modelo ou placa..."
+                className="w-full rounded-xl border border-[#2C220D] bg-[#0D0B07] py-2 pl-9 pr-3 text-xs text-[#F5F1EA] placeholder-[#A89F95]/70 outline-none focus:border-[#FCBA25]"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setNewOsOpen(true)}
+              className="shiny-cta inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
+            >
+              <span className="shiny-cta-label inline-flex items-center gap-1.5">
+                <Plus className="h-3.5 w-3.5" />
+                Nova OS
+              </span>
+            </button>
+          </div>
+        </header>
+
+        {/* Main Body */}
+        <div className="flex-1 overflow-x-hidden p-4 sm:p-6">
+          {/* 4 KPI Cards */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl border border-[#241D0B] bg-[#0C0A06] p-4">
+              <p className="text-[11px] text-[#A89F95]">Carros no pátio</p>
+              <p className="mt-2 font-[family-name:var(--font-display)] text-2xl text-[#F5F1EA]">
+                {carsInPatioCount}
+              </p>
+              <p className="mt-1 text-[11px] text-[#A89F95]">Confirmados antes da entrega</p>
+            </div>
+
+            <div className="rounded-xl border border-[#241D0B] bg-[#0C0A06] p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] text-[#A89F95]">Orçamentos / Pré-agendados</p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('orcamentos')}
+                  className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-[#FCBA25] hover:underline"
+                >
+                  Abrir
+                </button>
+              </div>
+              <p className="mt-2 font-[family-name:var(--font-display)] text-2xl text-[#FCBA25]">
+                {quotes.length} / {preBookings.length}
+              </p>
+              <p className="mt-1 text-[11px] text-[#A89F95]">
+                Orçamentos de clientes · Pré-agendados
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[#241D0B] bg-[#0C0A06] p-4">
+              <p className="text-[11px] text-[#A89F95]">Faturamento estimado</p>
+              <p className="mt-2 font-[family-name:var(--font-display)] text-2xl text-[#F5F1EA]">
+                {formatBRL(totalRevenue)}
+              </p>
+              <p className="mt-1 text-[11px] text-[#A89F95]">Soma das OS registradas</p>
+            </div>
+
+            <div className="rounded-xl border border-[#241D0B] bg-[#0C0A06] p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] text-[#A89F95]">Prontos para manutenção</p>
+                <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+                  180+ dias
+                </span>
+              </div>
+              <p className="mt-2 font-[family-name:var(--font-display)] text-2xl text-[#FCBA25]">
+                {REACTIVATION_LIST.length}
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('revisoes')}
+                className="mt-1 text-[11px] text-[#D1C0A6] hover:text-[#FCBA25]"
+              >
+                Ver lista de reativação →
+              </button>
+            </div>
+          </div>
+
+          {/* TAB: KANBAN PÁTIO */}
+          {activeTab === 'patio' && (
+            <div className="mt-6">
+              <p className="mb-3 flex items-center gap-2 text-[11px] text-[#A89F95]">
+                <GripVertical className="h-3.5 w-3.5 text-[#FCBA25]" />
+                <span>
+                  Arraste os cards entre colunas para atualizar a etapa (ou clique em &quot;Avançar
+                  etapa&quot;).
+                </span>
+              </p>
+
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-5">
+                {STAGES.map((stage) => {
+                  const stageOrders = filteredOrders.filter((o) => o.stage === stage);
+                  const isDropTarget = dragOverStage === stage;
+
+                  return (
+                    <div
+                      key={stage}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverStage(stage);
+                      }}
+                      onDragLeave={() => setDragOverStage(null)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDragOverStage(null);
+                        if (draggedOs) {
+                          moveOrderToStage(draggedOs, stage);
+                          setDraggedOs(null);
+                        }
+                      }}
+                      className={`flex min-h-[340px] flex-col rounded-xl border p-3 transition-colors ${
+                        isDropTarget
+                          ? 'border-[#FCBA25] bg-[#171207]'
+                          : 'border-[#241D0B] bg-[#0A0906]'
+                      }`}
+                    >
+                      <div className="mb-3 flex items-center justify-between border-b border-[#241D0B] pb-2.5">
+                        <span className="text-xs font-semibold text-[#F5F1EA]">{stage}</span>
+                        <span className="font-[family-name:var(--font-mono)] text-[11px] text-[#FCBA25]">
+                          {String(stageOrders.length).padStart(2, '0')}
+                        </span>
+                      </div>
+
+                      {stageOrders.length === 0 ? (
+                        <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#241D0B] p-4 text-center text-[11px] text-[#A89F95]/70">
+                          Nenhum veículo nesta etapa
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {stageOrders.map((order) => {
+                            const isLast = order.stage === 'Pronto';
+                            return (
+                              <div
+                                key={order.os}
+                                draggable
+                                onDragStart={() => setDraggedOs(order.os)}
+                                onDragEnd={() => {
+                                  setDraggedOs(null);
+                                  setDragOverStage(null);
+                                }}
+                                className="group cursor-grab rounded-xl border border-[#2C220D] bg-[#100D08] p-3.5 transition-colors hover:border-[#FCBA25]/55 active:cursor-grabbing"
+                              >
+                                <div className="flex items-center justify-between gap-2 font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+                                  <span className="inline-flex items-center gap-1">
+                                    <GripVertical className="h-3 w-3 text-[#FCBA25]/70" />
+                                    <span className="text-[#D1C0A6]">{order.os}</span>
+                                  </span>
+                                  <span>{order.plate}</span>
+                                </div>
+
+                                <h3 className="mt-2 text-xs font-bold text-[#F5F1EA]">
+                                  {order.vehicle}
+                                </h3>
+                                <p className="text-[11px] text-[#A89F95]">{order.client}</p>
+                                {order.attendantName && (
+                                  <p className="mt-0.5 font-[family-name:var(--font-mono)] text-[10px] text-[#FCBA25]/85">
+                                    Atend.: {order.attendantName}
+                                  </p>
+                                )}
+
+                                <div className="mt-2.5 space-y-1">
+                                  {order.services.map((srv) => (
+                                    <div
+                                      key={srv}
+                                      className="truncate rounded-md border border-[#261E0C] bg-black/55 px-2 py-1 text-[10px] text-[#D1C0A6]"
+                                    >
+                                      {srv}
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <div className="mt-3 flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="inline-flex min-w-0 items-center gap-1.5 text-[#A89F95]">
+                                    <span className="truncate">{order.size}</span>
+                                    <span className="shrink-0">·</span>
+                                    <Camera className="h-3 w-3 shrink-0" />
+                                    <span className="shrink-0">{order.photosCount}</span>
+                                  </span>
+                                  <span className="shrink-0 font-[family-name:var(--font-mono)] font-semibold text-[#F5F1EA]">
+                                    {formatBRL(order.value)}
+                                  </span>
+                                </div>
+
+                                <div className="mt-3 space-y-1.5">
+                                  {isLast ? (
+                                    <div className="flex items-center justify-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 py-1.5 text-[11px] font-medium text-emerald-300">
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      <span>Pronto para entrega</span>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => advanceStage(order)}
+                                      className="flex w-full items-center justify-center gap-1.5 rounded-full border border-[#FCBA25]/50 bg-[#231A07] py-1.5 text-[11px] font-semibold text-[#F5F1EA] transition-colors hover:bg-[#FCBA25] hover:text-black"
+                                    >
+                                      <span>Avançar etapa</span>
+                                      <ArrowRight className="h-3 w-3" />
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedOrder(order)}
+                                    className="w-full rounded-full border border-[#2C220D] bg-black/60 py-1.5 text-[11px] font-medium text-[#D1C0A6] transition-colors hover:border-[#FCBA25]/50 hover:text-[#F5F1EA]"
+                                  >
+                                    Abrir ficha
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: ORÇAMENTOS DE CLIENTES */}
+          {activeTab === 'orcamentos' && (
+            <div className="mt-6 space-y-4">
+              <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-4 sm:flex-row sm:items-center">
+                <div>
+                  <p className="text-xs font-semibold text-[#F5F1EA]">
+                    Solicitações recebidas pelo site (/agendar)
+                  </p>
+                  <p className="text-[11px] text-[#A89F95]">
+                    Aprove um orçamento para enviá-lo para Pré-agendados e, em seguida, para o Pátio.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-72">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A89F95]" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Buscar por nome, placa ou modelo..."
+                    className="w-full rounded-xl border border-[#2C220D] bg-black/75 py-2 pl-9 pr-3 text-xs text-[#F5F1EA] placeholder-[#A89F95]/70 outline-none focus:border-[#FCBA25]"
+                  />
+                </div>
+              </div>
+
+              {filteredQuotes.length === 0 ? (
+                <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-8 text-center text-sm text-[#A89F95]">
+                  Nenhum orçamento encontrado.
+                </div>
+              ) : (
+                filteredQuotes.map((quote) => (
+                  <div
+                    key={quote.id}
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5 lg:flex-row lg:items-center"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#FCBA25]/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-[#FCBA25]">
+                          {quote.id}
+                        </span>
+                        <span className="text-sm font-bold text-[#F5F1EA]">
+                          {quote.vehicle} · {quote.plate}
+                        </span>
+                        <span className="rounded-full border border-[#2C220D] bg-black/60 px-2 py-0.5 text-[10px] text-[#A89F95]">
+                          {quote.size}
+                        </span>
+                        {quote.levaTraz && (
+                          <span className="rounded-full border border-[#3A2B0A] bg-[#161107] px-2 py-0.5 text-[10px] text-[#FCBA25]">
+                            Leva e Traz
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#A89F95]">
+                        Cliente: <strong className="text-[#F5F1EA]">{quote.client}</strong> ·{' '}
+                        {quote.phone} · {quote.preferredDate} às {quote.preferredTime} ·{' '}
+                        <span className="text-[#D1C0A6]">{quote.createdAt}</span>
+                      </p>
+                      <p className="text-xs text-[#D1C0A6]">{quote.services.join(' + ')}</p>
+                      {quote.notes && (
+                        <p className="text-[11px] italic text-[#A89F95]">Obs.: {quote.notes}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="flex items-center gap-1.5 rounded-xl border border-[#2C220D] bg-black/60 px-2.5 py-1.5">
+                        <span className="font-[family-name:var(--font-mono)] text-[11px] text-[#A89F95]">
+                          R$
+                        </span>
+                        <input
+                          type="number"
+                          value={quote.estimatedValue}
+                          onChange={(e) =>
+                            handleUpdateQuoteValue(quote.id, Number(e.target.value) || 0)
+                          }
+                          aria-label={`Valor do orçamento ${quote.id}`}
+                          className="w-20 bg-transparent font-[family-name:var(--font-mono)] text-xs font-semibold text-[#FCBA25] outline-none"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleApproveQuoteToPre(quote)}
+                        className="shiny-cta px-4 py-2 text-xs font-semibold"
+                      >
+                        <span className="shiny-cta-label">Aprovar para Pré-agendados →</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label={`Remover orçamento ${quote.id}`}
+                        onClick={() => handleDeleteQuote(quote.id)}
+                        className="rounded-xl border border-[#2C220D] bg-black/60 p-2 text-[#A89F95] transition-colors hover:border-red-500/50 hover:text-red-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* TAB: PRÉ-AGENDADOS */}
+          {activeTab === 'pre-agendados' && (
+            <div className="mt-6 space-y-3">
+              {filteredPreBookings.length === 0 ? (
+                <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-8 text-center text-sm text-[#A89F95]">
+                  Nenhum pré-agendamento pendente no momento.
+                </div>
+              ) : (
+                filteredPreBookings.map((pre) => (
+                  <div
+                    key={pre.id}
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5 md:flex-row md:items-center"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#FCBA25]/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-[#FCBA25]">
+                          {pre.id}
+                        </span>
+                        <span className="text-sm font-bold text-[#F5F1EA]">
+                          {pre.vehicle} · {pre.plate}
+                        </span>
+                        {pre.levaTraz && (
+                          <span className="rounded-full border border-[#3A2B0A] bg-[#161107] px-2 py-0.5 text-[10px] text-[#D1C0A6]">
+                            Leva e Traz
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#A89F95]">
+                        Cliente: <strong className="text-[#F5F1EA]">{pre.client}</strong> ·{' '}
+                        {pre.phone} · {pre.preferredDate} às {pre.preferredTime}
+                      </p>
+                      <p className="text-xs text-[#D1C0A6]">{pre.services.join(' + ')}</p>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="font-[family-name:var(--font-mono)] text-sm font-semibold text-[#FCBA25]">
+                        {formatBRL(pre.estimatedValue)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleApprovePreBooking(pre)}
+                        className="shiny-cta px-4 py-2 text-xs font-semibold"
+                      >
+                        <span className="shiny-cta-label">Aprovar para o Pátio →</span>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* TAB: AGENDA E HORÁRIOS */}
+          {activeTab === 'agenda' && (
+            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {TIME_SLOTS.map((slot, idx) => {
+                const assigned = orders[idx % orders.length];
+                return (
+                  <div
+                    key={slot.time}
+                    className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-[family-name:var(--font-display)] text-lg text-[#FCBA25]">
+                        {slot.time}
+                      </span>
+                      <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+                        {slot.period}
+                      </span>
+                    </div>
+                    {idx < orders.length ? (
+                      <div className="mt-3 rounded-xl border border-[#2C220D] bg-black/50 p-3">
+                        <p className="text-xs font-semibold text-[#F5F1EA]">{assigned.vehicle}</p>
+                        <p className="text-[11px] text-[#A89F95]">
+                          {assigned.client} · {assigned.os}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="mt-3 rounded-xl border border-dashed border-[#241D0B] p-3 text-[11px] text-[#A89F95]">
+                        Horário disponível na Setor Bueno
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* TAB: CLIENTES E GARAGEM */}
+          {activeTab === 'clientes' && (
+            <div className="mt-6 overflow-hidden rounded-2xl border border-[#241D0B] bg-[#0C0A06]">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#241D0B] bg-[#120E07] font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-[#D1C0A6]">
+                    <tr>
+                      <th className="px-4 py-3">OS</th>
+                      <th className="px-4 py-3">Cliente</th>
+                      <th className="px-4 py-3">Veículo</th>
+                      <th className="px-4 py-3">Placa</th>
+                      <th className="px-4 py-3">Atendente</th>
+                      <th className="px-4 py-3">Etapa</th>
+                      <th className="px-4 py-3 text-right">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1E1709]">
+                    {filteredOrders.map((o) => (
+                      <tr key={o.os} className="hover:bg-[#141007]">
+                        <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[#FCBA25]">
+                          {o.os}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-[#F5F1EA]">{o.client}</td>
+                        <td className="px-4 py-3 text-[#D1C0A6]">{o.vehicle}</td>
+                        <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[#A89F95]">
+                          {o.plate}
+                        </td>
+                        <td className="px-4 py-3 text-[#A89F95]">
+                          {o.attendantName || '—'}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="rounded-full border border-[#3A2B0A] bg-[#181207] px-2.5 py-0.5 text-[10px] text-[#FCBA25]">
+                            {o.stage}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-[family-name:var(--font-mono)] text-[#F5F1EA]">
+                          {formatBRL(o.value)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: REVISÕES 6M */}
+          {activeTab === 'revisoes' && (
+            <div className="mt-6 space-y-3">
+              {REACTIVATION_LIST.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.16em] text-[#FCBA25]">
+                      {item.daysAgo} dias desde o serviço · Revisão semestral
+                    </span>
+                    <h3 className="mt-1 text-sm font-bold text-[#F5F1EA]">
+                      {item.client} · {item.vehicle} ({item.plate})
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#A89F95]">
+                      Último serviço: {item.lastService}
+                    </p>
+                  </div>
+                  <a
+                    href={buildWhatsAppUrl(
+                      `Olá ${item.client}! Aqui é da G30 Estética Automotiva. Já completou 6 meses da sua ${item.lastService}. Vamos agendar a revisão de garantia?`
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shiny-cta inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold"
+                  >
+                    <span className="shiny-cta-label inline-flex items-center gap-1.5">
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Chamar no WhatsApp
+                    </span>
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* OWNER ONLY TAB: ATENDENTES */}
+          {activeTab === 'atendentes' && isOwner && (
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+              {/* Create Attendant Form */}
+              <div className="lg:col-span-5">
+                <div className="rounded-2xl border border-[#33270B] bg-[#0D0B07] p-6">
+                  <h2 className="font-[family-name:var(--font-display)] text-lg text-[#F5F1EA]">
+                    Criar conta de atendente
+                  </h2>
+                  <p className="mt-1 text-xs text-[#A89F95]">
+                    Cada atendente entra com o próprio e-mail e senha. Todas as OS iniciadas ou
+                    movidas por ele ficam registradas no relatório do gerente.
+                  </p>
+
+                  <form onSubmit={handleCreateAttendant} className="mt-5 space-y-3.5">
+                    <div>
+                      <label className="block text-xs text-[#D1C0A6]">Nome do atendente *</label>
+                      <input
+                        required
+                        value={newAttName}
+                        onChange={(e) => setNewAttName(e.target.value)}
+                        placeholder="Ex.: Carlos Eduardo"
+                        className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-[#D1C0A6]">E-mail / Login *</label>
+                      <input
+                        type="email"
+                        required
+                        value={newAttEmail}
+                        onChange={(e) => setNewAttEmail(e.target.value)}
+                        placeholder="carlos@junin85.com.br"
+                        className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-[#D1C0A6]">Senha de acesso *</label>
+                      <input
+                        type="text"
+                        required
+                        value={newAttPassword}
+                        onChange={(e) => setNewAttPassword(e.target.value)}
+                        placeholder="Mínimo 4 caracteres"
+                        className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                      />
+                    </div>
+
+                    {attError && <p className="text-xs text-red-400">{attError}</p>}
+
+                    <button type="submit" className="shiny-cta w-full py-2.5 text-xs font-semibold">
+                      <span className="shiny-cta-label">Criar login de atendente →</span>
+                    </button>
+                  </form>
+                </div>
+              </div>
+
+              {/* Attendants List */}
+              <div className="space-y-3 lg:col-span-7">
+                {attendants.map((att) => {
+                  const totalOs = orders.filter((o) => o.attendantId === att.id).length;
+                  return (
+                    <div
+                      key={att.id}
+                      className="flex flex-col justify-between gap-4 rounded-2xl border border-[#2C220D] bg-[#0D0B07] p-5 sm:flex-row sm:items-center"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <UserCheck className="h-4 w-4 text-[#FCBA25]" />
+                          <span className="text-sm font-bold text-[#F5F1EA]">{att.name}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] ${
+                              att.active
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : 'bg-red-500/15 text-red-300'
+                            }`}
+                          >
+                            {att.active ? 'Ativo' : 'Desativado'}
+                          </span>
+                        </div>
+                        <p className="font-[family-name:var(--font-mono)] text-xs text-[#D1C0A6]">
+                          Login: {att.email}
+                        </p>
+                        <p className="text-xs text-[#A89F95]">
+                          Criado em {att.createdAt} · {totalOs} OS registradas
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleAttendantActive(att.id)}
+                          className="rounded-xl border border-[#3A2B0A] bg-[#141007] px-3 py-1.5 text-xs text-[#D1C0A6] hover:border-[#FCBA25]"
+                        >
+                          {att.active ? 'Desativar' : 'Ativar'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Excluir ${att.name}`}
+                          onClick={() => deleteAttendant(att.id)}
+                          className="rounded-xl border border-[#2C220D] bg-black/60 p-2 text-[#A89F95] hover:border-red-500/50 hover:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* OWNER ONLY TAB: ATENDIMENTOS POR ATENDENTE */}
+          {activeTab === 'atendimentos' && isOwner && (
+            <div className="mt-6 space-y-6">
+              {/* Period & Attendant Filters */}
+              <div className="space-y-4 rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-5">
+                <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                  <div>
+                    <p className="text-xs font-semibold text-[#F5F1EA]">
+                      Filtro por período e atendente
+                    </p>
+                    <p className="text-[11px] text-[#A89F95]">
+                      Selecione o ano e um ou mais meses para somar os serviços feitos por cada
+                      funcionário.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <select
+                      aria-label="Filtrar por ano"
+                      value={filterYear}
+                      onChange={(e) => setFilterYear(Number(e.target.value))}
+                      className="rounded-xl border border-[#3A2B0A] bg-black/75 px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-[#FCBA25] outline-none focus:border-[#FCBA25]"
+                    >
+                      {availableYears.map((y) => (
+                        <option key={y} value={y}>
+                          Ano {y}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label="Filtrar por atendente"
+                      value={filterAttendantId}
+                      onChange={(e) => setFilterAttendantId(e.target.value)}
+                      className="rounded-xl border border-[#3A2B0A] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                    >
+                      <option value="all">Todos os atendentes</option>
+                      {attendants.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Multi-select Months */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMonths([])}
+                    className={`rounded-full border px-3 py-1 font-[family-name:var(--font-mono)] text-[11px] transition-colors ${
+                      selectedMonths.length === 0
+                        ? 'border-[#FCBA25] bg-[#FCBA25] font-bold text-black'
+                        : 'border-[#2C220D] bg-black/60 text-[#D1C0A6] hover:border-[#FCBA25]'
+                    }`}
+                  >
+                    Todos os meses
+                  </button>
+                  {MONTH_OPTIONS.map((m) => {
+                    const active = selectedMonths.includes(m.num);
+                    return (
+                      <button
+                        key={m.num}
+                        type="button"
+                        onClick={() => toggleMonthFilter(m.num)}
+                        className={`rounded-full border px-3 py-1 font-[family-name:var(--font-mono)] text-[11px] transition-colors ${
+                          active
+                            ? 'border-[#FCBA25] bg-[#211907] font-semibold text-[#FCBA25]'
+                            : 'border-[#2C220D] bg-black/60 text-[#A89F95] hover:border-[#4A3B17] hover:text-[#F5F1EA]'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Attendant Profiles */}
+              <div className="space-y-4">
+                {attendantReports.map(({ attendant, orders: attOrders, totalValue, serviceBreakdown }) => (
+                  <div
+                    key={attendant.id}
+                    className="rounded-2xl border border-[#33270B] bg-[#0D0B07] p-6"
+                  >
+                    {/* Header */}
+                    <div className="flex flex-col justify-between gap-4 border-b border-[#241D0B] pb-4 sm:flex-row sm:items-center">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#FCBA25]/50 bg-[#211907] font-[family-name:var(--font-mono)] text-xs font-bold text-[#FCBA25]">
+                            {attendant.name
+                              .split(' ')
+                              .slice(0, 2)
+                              .map((p) => p[0])
+                              .join('')
+                              .toUpperCase()}
+                          </span>
+                          <div>
+                            <h2 className="font-[family-name:var(--font-display)] text-lg text-[#F5F1EA]">
+                              {attendant.name}
+                            </h2>
+                            <p className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+                              {attendant.email}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-4">
+                        <div className="rounded-xl border border-[#241D0B] bg-black/60 px-4 py-2 text-right">
+                          <p className="text-[10px] text-[#A89F95]">Atendimentos / OS</p>
+                          <p className="font-[family-name:var(--font-display)] text-lg text-[#F5F1EA]">
+                            {attOrders.length}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#FCBA25]/45 bg-[#211907] px-4 py-2 text-right">
+                          <p className="text-[10px] text-[#D1C0A6]">Total somado</p>
+                          <p className="font-[family-name:var(--font-display)] text-lg text-[#FCBA25]">
+                            {formatBRL(totalValue)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {attOrders.length === 0 ? (
+                      <p className="mt-4 text-xs text-[#A89F95]">
+                        Nenhum serviço registrado para este atendente no período selecionado.
+                      </p>
+                    ) : (
+                      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12">
+                        {/* Service Types Summary */}
+                        <div className="space-y-2 lg:col-span-5">
+                          <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.16em] text-[#FCBA25]">
+                            Tipos de serviços realizados
+                          </p>
+                          <div className="space-y-2">
+                            {serviceBreakdown.map((sb) => (
+                              <div
+                                key={sb.name}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-[#241D0B] bg-black/50 px-3 py-2 text-xs"
+                              >
+                                <span className="truncate text-[#D1C0A6]">
+                                  <strong className="font-[family-name:var(--font-mono)] text-[#FCBA25]">
+                                    {sb.count}x
+                                  </strong>{' '}
+                                  {sb.name}
+                                </span>
+                                <span className="shrink-0 font-[family-name:var(--font-mono)] font-semibold text-[#F5F1EA]">
+                                  {formatBRL(sb.totalValue)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Detailed Orders List */}
+                        <div className="space-y-2 lg:col-span-7">
+                          <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.16em] text-[#D1C0A6]">
+                            Serviços / OS do atendente
+                          </p>
+                          <div className="space-y-2">
+                            {attOrders.map((ord) => (
+                              <div
+                                key={ord.os}
+                                className="flex flex-col justify-between gap-2 rounded-xl border border-[#241D0B] bg-black/60 p-3 sm:flex-row sm:items-center"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-[family-name:var(--font-mono)] text-[11px] font-bold text-[#FCBA25]">
+                                      {ord.os}
+                                    </span>
+                                    <span className="text-xs font-semibold text-[#F5F1EA]">
+                                      {ord.vehicle} ({ord.plate})
+                                    </span>
+                                    <span className="rounded-full border border-[#3A2B0A] bg-[#141007] px-2 py-0.5 text-[10px] text-[#D1C0A6]">
+                                      {ord.stage}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 truncate text-[11px] text-[#A89F95]">
+                                    Cliente: {ord.client} · {ord.services.join(' + ')}
+                                  </p>
+                                </div>
+                                <div className="shrink-0 text-right">
+                                  <p className="font-[family-name:var(--font-mono)] text-xs font-bold text-[#F5F1EA]">
+                                    {formatBRL(ord.value)}
+                                  </p>
+                                  <p className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+                                    {ord.createdDate || todayIsoDate()}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* OWNER ONLY TAB: TABELA DE PREÇOS */}
+          {activeTab === 'precos' && isOwner && (
+            <div className="mt-6 space-y-4">
+              <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-4 sm:flex-row sm:items-center">
+                <div>
+                  <p className="text-xs font-semibold text-[#F5F1EA]">
+                    Valores pré-definidos para montagem de orçamento (/agendar)
+                  </p>
+                  <p className="text-[11px] text-[#A89F95]">
+                    Qualquer alteração aqui atualiza na hora os valores exibidos ao cliente na página de orçamento.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {pricesSavedToast && (
+                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 font-[family-name:var(--font-mono)] text-[10px] text-emerald-300">
+                      Salvo!
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setServicePrices({ ...DEFAULT_SERVICE_PRICES });
+                      setPricesSavedToast(true);
+                      setTimeout(() => setPricesSavedToast(false), 1600);
+                    }}
+                    className="rounded-full border border-[#3A2B0A] bg-[#141007] px-3.5 py-1.5 text-xs text-[#D1C0A6] hover:border-[#FCBA25]"
+                  >
+                    Restaurar padrão
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {SERVICES.map((srv) => (
+                  <div
+                    key={srv.id}
+                    className="flex items-center justify-between gap-4 rounded-xl border border-[#2C220D] bg-[#0D0B07] p-4"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#FCBA25]">
+                        {srv.code} · {srv.category}
+                      </span>
+                      <p className="truncate text-xs font-semibold text-[#F5F1EA]">{srv.name}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[#3A2B0A] bg-black/75 px-3 py-2">
+                      <span className="font-[family-name:var(--font-mono)] text-xs text-[#A89F95]">
+                        R$
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={50}
+                        value={servicePrices[srv.id] ?? DEFAULT_SERVICE_PRICES[srv.id] ?? 0}
+                        onChange={(e) => handlePriceChange(srv.id, e.target.value)}
+                        aria-label={`Preço de ${srv.name}`}
+                        className="w-20 bg-transparent text-right font-[family-name:var(--font-mono)] text-xs font-semibold text-[#FCBA25] outline-none"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* OWNER ONLY TAB: EDIÇÃO DO SITE */}
+          {activeTab === 'edicao' && isOwner && <SiteEditorPanel />}
+
+          {/* OWNER ONLY TAB: RESUMO FINANCEIRO */}
+          {activeTab === 'financeiro' && isOwner && (
+            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-6">
+                <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.16em] text-[#FCBA25]">
+                  Distribuição por etapa
+                </p>
+                <div className="mt-4 space-y-3">
+                  {STAGES.map((st) => {
+                    const sum = orders
+                      .filter((o) => o.stage === st)
+                      .reduce((a, b) => a + b.value, 0);
+                    const pct = totalRevenue ? Math.round((sum / totalRevenue) * 100) : 0;
+                    return (
+                      <div key={st}>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-[#D1C0A6]">{st}</span>
+                          <span className="font-[family-name:var(--font-mono)] text-[#F5F1EA]">
+                            {formatBRL(sum)} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#1C1609]">
+                          <div
+                            className="h-full bg-[#FCBA25]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-6">
+                <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.16em] text-[#FCBA25]">
+                  Ticket médio no pátio
+                </p>
+                <p className="mt-3 font-[family-name:var(--font-display)] text-3xl text-[#F5F1EA]">
+                  {formatBRL(orders.length ? Math.round(totalRevenue / orders.length) : 0)}
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-[#A89F95]">
+                  Baseado em {orders.length} ordens de serviço ativas na unidade Setor Bueno, Setor
+                  Marista.
+                </p>
+                <p className="mt-4 font-[family-name:var(--font-mono)] text-[11px] text-[#D1C0A6]">
+                  * Valores demonstrativos para simulação do fluxo operacional.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+          {/* OWNER ONLY TAB: MINHA CONTA (ALTERAR LOGIN E SENHA) */}
+          {activeTab === 'conta' && isOwner && (
+            <div className="mt-6 max-w-lg">
+              <div className="rounded-2xl border border-[#33270B] bg-[#0D0B07] p-6">
+                <div className="flex items-center gap-2.5">
+                  <KeyRound className="h-5 w-5 text-[#FCBA25]" />
+                  <h2 className="font-[family-name:var(--font-display)] text-lg text-[#F5F1EA]">
+                    Alterar login e senha do Dono
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-[#A89F95]">
+                  Atualize o e-mail de acesso e a senha da conta principal de gerência. Deixe o
+                  campo de senha em branco se quiser manter a senha atual.
+                </p>
+
+                <form onSubmit={handleUpdateOwnerAccount} className="mt-5 space-y-4">
+                  <div>
+                    <label className="block text-xs text-[#D1C0A6]">Nome de exibição *</label>
+                    <input
+                      required
+                      value={ownerNameInput}
+                      onChange={(e) => setOwnerNameInput(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3.5 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-[#D1C0A6]">E-mail / Login *</label>
+                    <input
+                      type="email"
+                      required
+                      value={ownerEmailInput}
+                      onChange={(e) => setOwnerEmailInput(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3.5 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs text-[#D1C0A6]">Nova senha</label>
+                      <input
+                        type="password"
+                        value={ownerPasswordInput}
+                        onChange={(e) => setOwnerPasswordInput(e.target.value)}
+                        placeholder="Deixe vazio para manter"
+                        className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3.5 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-[#D1C0A6]">Confirmar nova senha</label>
+                      <input
+                        type="password"
+                        value={ownerPasswordConfirm}
+                        onChange={(e) => setOwnerPasswordConfirm(e.target.value)}
+                        placeholder="Repita a nova senha"
+                        className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3.5 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                      />
+                    </div>
+                  </div>
+
+                  {ownerSaveError && <p className="text-xs text-red-400">{ownerSaveError}</p>}
+                  {ownerSaveMsg && <p className="text-xs text-emerald-400">{ownerSaveMsg}</p>}
+
+                  <button type="submit" className="shiny-cta w-full py-2.5 text-xs font-semibold">
+                    <span className="shiny-cta-label">Salvar alterações da conta →</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* Modal: Abrir Ficha da OS */}
+      {selectedOrder && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setSelectedOrder(null)}
+        >
+          <div
+            className="relative w-full max-w-lg rounded-2xl border border-[#3A2B0A] bg-[#0D0B07] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label="Fechar ficha"
+              onClick={() => setSelectedOrder(null)}
+              className="absolute right-4 top-4 rounded-full border border-[#2C220D] p-1.5 text-[#A89F95] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="flex items-center gap-2">
+              <span className="rounded bg-[#FCBA25]/20 px-2 py-0.5 font-[family-name:var(--font-mono)] text-xs font-bold text-[#FCBA25]">
+                {selectedOrder.os}
+              </span>
+              <span className="font-[family-name:var(--font-mono)] text-xs text-[#A89F95]">
+                {selectedOrder.plate} · {selectedOrder.size}
+              </span>
+            </div>
+
+            <h2 className="mt-3 font-[family-name:var(--font-display)] text-xl text-[#F5F1EA]">
+              {selectedOrder.vehicle}
+            </h2>
+            <p className="text-xs text-[#D1C0A6]">
+              Cliente: {selectedOrder.client} · {selectedOrder.phone}
+            </p>
+            {selectedOrder.attendantName && (
+              <p className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-[#FCBA25]">
+                Atendente responsável: {selectedOrder.attendantName}
+              </p>
+            )}
+
+            <div className="mt-4 space-y-2 rounded-xl border border-[#241D0B] bg-black/50 p-4 text-xs">
+              <p className="font-semibold text-[#F5F1EA]">Serviços:</p>
+              <ul className="list-disc space-y-1 pl-4 text-[#D1C0A6]">
+                {selectedOrder.services.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ul>
+              {selectedOrder.notes && (
+                <p className="pt-2 text-[11px] text-[#A89F95]">Obs.: {selectedOrder.notes}</p>
+              )}
+            </div>
+
+            <div className="mt-4">
+              <label className="block font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.16em] text-[#A89F95]">
+                Mover etapa no pátio
+              </label>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {STAGES.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => moveOrderToStage(selectedOrder.os, st)}
+                    className={`rounded-full border px-3 py-1 text-[11px] transition-colors ${
+                      selectedOrder.stage === st
+                        ? 'border-[#FCBA25] bg-[#FCBA25] font-semibold text-black'
+                        : 'border-[#2C220D] bg-black/60 text-[#D1C0A6] hover:border-[#FCBA25]/60'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#241D0B] pt-4">
+              <span className="font-[family-name:var(--font-mono)] text-sm font-bold text-[#FCBA25]">
+                {formatBRL(selectedOrder.value)}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOrder(null);
+                    onNavigate('/acompanhar');
+                  }}
+                  className="rounded-full border border-[#3A2B0A] bg-[#141007] px-4 py-2 text-xs font-medium text-[#F5F1EA] hover:border-[#FCBA25]"
+                >
+                  Ver no Portal do Cliente
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOrder(null)}
+                  className="shiny-cta px-4 py-2 text-xs font-semibold"
+                >
+                  <span className="shiny-cta-label">Concluir</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Nova OS */}
+      {newOsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setNewOsOpen(false)}
+        >
+          <div
+            className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#3A2B0A] bg-[#0D0B07] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label="Fechar"
+              onClick={() => setNewOsOpen(false)}
+              className="absolute right-4 top-4 rounded-full border border-[#2C220D] p-1.5 text-[#A89F95] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <h2 className="font-[family-name:var(--font-display)] text-xl text-[#F5F1EA]">
+              Nova Ordem de Serviço
+            </h2>
+            <form onSubmit={handleCreateOs} className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs text-[#D1C0A6]">Cliente *</label>
+                <input
+                  required
+                  value={newClient}
+                  onChange={(e) => setNewClient(e.target.value)}
+                  placeholder="Ex.: João Pedro"
+                  className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-[#D1C0A6]">Veículo *</label>
+                  <input
+                    required
+                    value={newVehicle}
+                    onChange={(e) => setNewVehicle(e.target.value)}
+                    placeholder="Ex.: Hilux SRX"
+                    className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-[#D1C0A6]">Placa</label>
+                  <input
+                    value={newPlate}
+                    onChange={(e) => setNewPlate(e.target.value)}
+                    placeholder="GYN-1A23"
+                    className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-[#D1C0A6]">Porte</label>
+                  <select
+                    value={newSize}
+                    onChange={(e) => setNewSize(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                  >
+                    {VEHICLE_SIZES.map((v) => (
+                      <option key={v.id} value={v.label}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-[#D1C0A6]">Valor estimado (R$)</label>
+                  <input
+                    type="number"
+                    value={newValue}
+                    onChange={(e) => setNewValue(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                  />
+                </div>
+              </div>
+
+              {/* Multi-select services */}
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs text-[#D1C0A6]">
+                    Serviços selecionados *
+                  </label>
+                  <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#FCBA25]">
+                    {newServices.length}{' '}
+                    {newServices.length === 1 ? 'serviço' : 'serviços'}
+                  </span>
+                </div>
+                <div className="mt-1.5 grid max-h-44 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-[#2C220D] bg-black/60 p-2 sm:grid-cols-2">
+                  {SERVICES.map((s) => {
+                    const checked = newServices.includes(s.name);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => toggleNewService(s.name)}
+                        className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] transition-colors ${
+                          checked
+                            ? 'border-[#FCBA25] bg-[#211907] text-[#F5F1EA]'
+                            : 'border-[#241D0B] bg-[#0B0906] text-[#A89F95] hover:border-[#4A3B17]'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            checked
+                              ? 'border-[#FCBA25] bg-[#FCBA25] text-black'
+                              : 'border-[#4A3B17]'
+                          }`}
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                        <span className="line-clamp-1">{s.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Custom service quick add */}
+                <div className="mt-2 flex gap-2">
+                  <input
+                    type="text"
+                    value={customServiceInput}
+                    onChange={(e) => setCustomServiceInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomService();
+                      }
+                    }}
+                    placeholder="Outro serviço personalizado (opcional)..."
+                    className="flex-1 rounded-xl border border-[#2C220D] bg-black/75 px-3 py-1.5 text-[11px] text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomService}
+                    className="rounded-xl border border-[#3A2B0A] bg-[#141007] px-3 py-1.5 text-[11px] font-medium text-[#FCBA25] hover:border-[#FCBA25]"
+                  >
+                    + Adicionar
+                  </button>
+                </div>
+
+                {newServices.some((ns) => !SERVICES.some((s) => s.name === ns)) && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {newServices
+                      .filter((ns) => !SERVICES.some((s) => s.name === ns))
+                      .map((custom) => (
+                        <button
+                          key={custom}
+                          type="button"
+                          onClick={() => toggleNewService(custom)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#FCBA25]/60 bg-[#211907] px-2.5 py-0.5 text-[10px] text-[#FCBA25]"
+                        >
+                          <span>{custom}</span>
+                          <X className="h-3 w-3" />
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs text-[#D1C0A6]">WhatsApp</label>
+                <input
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="(62) 99999-0000"
+                  className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={newServices.length === 0}
+                className="shiny-cta mt-2 w-full py-2.5 text-xs font-semibold disabled:opacity-50"
+              >
+                <span className="shiny-cta-label">Criar OS no Pátio →</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
