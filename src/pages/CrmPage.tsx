@@ -21,7 +21,6 @@ import {
   Palette,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   Trash2,
   UserCheck,
@@ -49,7 +48,6 @@ import {
   loadPreBookings,
   loadServicePrices,
   loginCrmUser,
-  resetOrdersStoreAsync,
   saveCrmOrders,
   saveCrmSession,
   saveCustomerQuotes,
@@ -457,21 +455,6 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     }
   };
 
-  const handleResetDemo = async () => {
-    const reset = await resetOrdersStoreAsync();
-    setOrders(reset.orders);
-    setPreBookings(reset.preBookings);
-    setQuotes(reset.quotes);
-    setServicePrices(reset.prices);
-    setAttendants(reset.attendants);
-    if (reset.ownerProfile) {
-      setOwnerProfile(reset.ownerProfile);
-      setOwnerNameInput(reset.ownerProfile.name);
-      setOwnerEmailInput(reset.ownerProfile.email);
-    }
-    setSearch('');
-  };
-
   const toggleNewService = (serviceName: string) => {
     setNewServices((prev) => {
       const next = prev.includes(serviceName)
@@ -867,17 +850,6 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
               {sessionUser.email}
             </p>
           </div>
-
-          {isOwner && (
-            <button
-              type="button"
-              onClick={handleResetDemo}
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-[#3A2B0A] bg-[#141007] px-3 py-2 text-xs font-medium text-[#D1C0A6] transition-colors hover:border-[#FCBA25] hover:text-[#F5F1EA]"
-            >
-              <RotateCcw className="h-3.5 w-3.5 text-[#FCBA25]" />
-              <span>Resetar dados demo</span>
-            </button>
-          )}
 
           <button
             type="button"
