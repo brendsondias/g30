@@ -1,0 +1,39 @@
+# G30 Estética Automotiva
+
+> Estúdio de estética automotiva, proteção de pintura (PPF), películas térmicas Window Blue®, vitrificação cerâmica, som automotivo e CarPlay no Setor Bueno, Goiânia - GO.
+
+## Informações principais
+- **Nome:** G30 Estética Automotiva
+- **Endereço:** Av. T-10, 1480, Setor Bueno, Goiânia - GO, CEP 74223-060
+- **Telefone / WhatsApp:** +55 (62) 99161-6072
+- **Horário de funcionamento:** Segunda a sexta, 08:00 às 19:00 · Sábado, 08:00 às 13:00
+- **Pagamento e diferenciais:** Parcelamento em até 6x no cartão (crédito, débito ou Pix), estúdio fechado e climatizado, serviço Leva e Traz em Goiânia mediante agendamento.
+- **Redes oficiais:**
+  - Instagram: https://www.instagram.com/g30estetica.go/
+  - Facebook: https://web.facebook.com/g30estetica.go
+  - TikTok: https://www.tiktok.com/@g30estetica.go
+
+## Páginas principais
+- [Início](https://g30-six.vercel.app/): Visão geral do estúdio, diferenciais, projetos, avaliações e contato.
+- [Serviços](https://g30-six.vercel.app/servicos): Catálogo completo de serviços de proteção, som, interior e personalização.
+- [Agendar e Orçamento](https://g30-six.vercel.app/agendar): Simulador de orçamento e solicitação de agendamento.
+
+## Serviços oferecidos
+- **Película PPF (Paint Protection Film):** Película invisível autorregenerativa contra riscos, pedrinhas e batidas de porta.
+- **Combo Vitrificação Automotiva:** Camada de proteção e brilho intenso sobre o verniz com garantia de 3 anos.
+- **Películas Especiais (Window Blue®):** Película nanocerâmica que retém 84% a 89% do infravermelho e mais de 99% do UV sem escurecer o vidro, com garantia vitalícia.
+- **Central Multimídia e CarPlay:** Instalação de interface CarPlay mantendo tela e comandos originais (carros 2012 a 2018), desbloqueio de apps e centrais novas.
+- **Som Automotivo e Projetos:** Projetos sob medida com JBL, Audison, Hertz, Alpine, Pioneer, Bravox e Blam.
+- **Alarmes e Segurança (Positron):** Instalação de alarmes Positron, bloqueadores e controle pelo celular.
+- **Limpeza e Hidratação de Couro:** Limpeza pH neutro e hidratação que evita ressecamento e rachaduras.
+- **Bancos de Tecido e Impermeabilização:** Lavagem a seco, extração profunda e impermeabilização contra líquidos e manchas.
+- **Oxi-sanitização de Cabine e Ar:** Higienização do ar-condicionado que elimina até 99% de bactérias, vírus e fungos.
+- **Plotter Automotivo e Personalização:** Faixas, detalhes esportivos, blackout e recortes sob medida.
+- **Película Residencial (Home Service):** Película térmica para casas e escritórios com 3 anos de garantia.
+- **Polimento Técnico e Cristalização:** Correção de micro-riscos na pintura e cristalização hidrofóbica para o para-brisa.
+
+## Perguntas frequentes (FAQ)
+- **Como funciona o Leva e Traz da G30?** Você pode deixar seu carro no Setor Bueno (Av. T-10, 1480) ou solicitar que a equipe busque e devolva seu veículo pronto em Goiânia, com agendamento prévio.
+- **O CarPlay funciona sem perder a central original?** Sim. Para carros de 2012 a 2018 instalamos a interface mantendo a tela e os comandos de volante originais. Para carros que já têm CarPlay, fazemos o desbloqueio ou trocamos por uma central nova.
+- **Qual a diferença da película Window Blue® para a comum?** A película comum retém apenas 10% a 20% do infravermelho e escurece muito o vidro. A Window Blue® nanocerâmica bloqueia de 84% a 89% do calor e 99%+ do UV mantendo alta visibilidade, com garantia vitalícia.
+- **Quais as formas de pagamento e garantias?** Parcelamento em até 6x no cartão (crédito, débito ou Pix). Vitrificação e película residencial têm 3 anos de garantia, e a Window Blue® conta com garantia vitalícia.

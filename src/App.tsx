@@ -10,13 +10,49 @@ import { AgendarPage } from './pages/AgendarPage';
 import { CrmPage } from './pages/CrmPage';
 import { AcompanharPage } from './pages/AcompanharPage';
 
-const ROUTE_TITLES: Record<AppRoute, string> = {
-  '/': 'G30 Estética Automotiva | PPF, Películas, Som e Detalhamento em Goiânia',
-  '/servicos': 'Serviços Automotivos no Setor Bueno, Goiânia | G30 Estética Automotiva',
-  '/agendar': 'Agendar e Pedir Orçamento | G30 Estética Automotiva',
-  '/painel-85': 'Painel Interno | G30 Estética Automotiva',
-  '/acompanhar': 'Acompanhar Serviço no Box | G30 Estética Automotiva',
+const SITE_ORIGIN = 'https://g30-six.vercel.app';
+
+interface RouteSeoMeta {
+  title: string;
+  description: string;
+  robots: string;
+}
+
+const ROUTE_META: Record<AppRoute, RouteSeoMeta> = {
+  '/': {
+    title: 'G30 Estética Automotiva | PPF e Som no Setor Bueno, Goiânia',
+    description:
+      'PPF, Window Blue, vitrificação cerâmica, som automotivo e CarPlay no Setor Bueno, Goiânia. Estúdio climatizado, leva e traz e até 6x. Peça seu orçamento.',
+    robots: 'index, follow, max-image-preview:large',
+  },
+  '/servicos': {
+    title: 'Serviços no Setor Bueno, Goiânia | G30 Estética Automotiva',
+    description:
+      'Conheça os serviços da G30 em Goiânia: PPF, Window Blue, vitrificação, CarPlay, som automotivo, higienização de couro, oxi-sanitização e polimento.',
+    robots: 'index, follow, max-image-preview:large',
+  },
+  '/agendar': {
+    title: 'Agendar e Pedir Orçamento | G30 Estética Automotiva Goiânia',
+    description:
+      'Simule seu orçamento e agende PPF, Window Blue, vitrificação ou som automotivo na G30 Estética Automotiva no Setor Bueno, Goiânia.',
+    robots: 'index, follow, max-image-preview:large',
+  },
+  '/painel-85': {
+    title: 'Painel Interno | G30 Estética Automotiva',
+    description: 'Área interna de gestão de ordens de serviço da G30 Estética Automotiva.',
+    robots: 'noindex, nofollow',
+  },
+  '/acompanhar': {
+    title: 'Acompanhar Serviço no Box | G30 Estética Automotiva',
+    description: 'Acompanhamento de ordem de serviço no box da G30 Estética Automotiva.',
+    robots: 'noindex, nofollow',
+  },
 };
+
+function setMetaTag(selector: string, content: string) {
+  const el = document.querySelector<HTMLMetaElement>(selector);
+  if (el) el.setAttribute('content', content);
+}
 
 function normalizeRoute(pathname: string): AppRoute {
   if (pathname === '/servicos') return '/servicos';
@@ -63,9 +99,18 @@ export function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Update document title
+  // Update document SEO metadata per route
   useEffect(() => {
-    document.title = ROUTE_TITLES[route];
+    const meta = ROUTE_META[route];
+    const canonicalUrl = `${SITE_ORIGIN}${route === '/' ? '/' : route}`;
+    document.title = meta.title;
+    setMetaTag('meta[name="description"]', meta.description);
+    setMetaTag('meta[name="robots"]', meta.robots);
+    setMetaTag('meta[property="og:title"]', meta.title);
+    setMetaTag('meta[property="og:description"]', meta.description);
+    setMetaTag('meta[property="og:url"]', canonicalUrl);
+    const canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonicalLink) canonicalLink.setAttribute('href', canonicalUrl);
   }, [route]);
 
   const navigate = (nextRoute: AppRoute, serviceId?: string) => {
