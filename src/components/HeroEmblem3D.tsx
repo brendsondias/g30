@@ -236,7 +236,7 @@ export const HeroEmblem3D: React.FC = () => {
   return (
     <div className="relative flex flex-col items-center justify-center">
       {/* Pulsing double hexagon frame */}
-      <div className="relative flex h-[290px] w-[290px] items-center justify-center sm:h-[365px] sm:w-[365px]">
+      <div className="relative flex h-[220px] w-[220px] items-center justify-center sm:h-[310px] sm:w-[310px] lg:h-[365px] lg:w-[365px]">
         <svg
           aria-hidden="true"
           viewBox="0 0 360 360"

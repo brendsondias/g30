@@ -61,11 +61,11 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
   };
 
   return (
-    <section className="relative border-t border-[#1E1011] bg-[#090707] py-20 sm:py-24">
+    <section className="relative border-t border-[#1E1011] bg-[#090707] py-12 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
           {/* Left Controls */}
-          <Reveal className="space-y-6 lg:col-span-5">
+          <Reveal className="space-y-5 sm:space-y-6 lg:col-span-5">
             <div>
               <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.22em] text-[#FCBA25]">
                 {eyebrow}
@@ -75,7 +75,11 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
               </h2>
             </div>
 
-            <div role="tablist" aria-label="Comparativos Antes e Depois" className="grid grid-cols-3 gap-2.5">
+            <div
+              role="tablist"
+              aria-label="Comparativos Antes e Depois"
+              className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:gap-2.5 sm:overflow-visible sm:pb-0"
+            >
               {items.map((item) => {
                 const active = item.id === current.id;
                 return (
@@ -88,7 +92,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
                       setSelectedId(item.id);
                       setPercent(50);
                     }}
-                    className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                    className={`min-w-[132px] shrink-0 rounded-lg border px-3 py-2.5 text-left transition-colors sm:min-w-0 ${
                       active
                         ? 'border-[#FCBA25] bg-[#1D1607] text-[#F5F1EA]'
                         : 'border-[#241E11] bg-[#0D0B07] text-[#A89F95] hover:border-[#4A3B17] hover:text-[#F5F1EA]'

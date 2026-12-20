@@ -1,14 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import { Header, type AppRoute } from './components/Header';
 import { Footer } from './components/Footer';
 import { WhatsAppFab } from './components/WhatsAppFab';
 import { Preloader } from './components/Preloader';
 import { HomePage } from './pages/HomePage';
-import { ServicosPage } from './pages/ServicosPage';
-import { AgendarPage } from './pages/AgendarPage';
-import { CrmPage } from './pages/CrmPage';
-import { AcompanharPage } from './pages/AcompanharPage';
+
+const ServicosPage = lazy(() => import('./pages/ServicosPage').then((m) => ({ default: m.ServicosPage })));
+const AgendarPage = lazy(() => import('./pages/AgendarPage').then((m) => ({ default: m.AgendarPage })));
+const CrmPage = lazy(() => import('./pages/CrmPage').then((m) => ({ default: m.CrmPage })));
+const AcompanharPage = lazy(() => import('./pages/AcompanharPage').then((m) => ({ default: m.AcompanharPage })));
 
 const SITE_ORIGIN = 'https://g30-six.vercel.app';
 
@@ -138,17 +139,19 @@ export function App() {
       {!isCrm && <Header currentRoute={route} onNavigate={navigate} />}
 
       <main>
-        {route === '/' && <HomePage onNavigate={navigate} />}
-        {route === '/servicos' && (
-          <ServicosPage
-            initialServiceId={focusedServiceId}
-            onNavigate={navigate}
-            onScheduleWithService={handleScheduleWithService}
-          />
-        )}
-        {route === '/agendar' && <AgendarPage preselectedServiceId={scheduleServiceId} />}
-        {route === '/painel-85' && <CrmPage onNavigate={navigate} />}
-        {route === '/acompanhar' && <AcompanharPage />}
+        <Suspense fallback={<div className="min-h-screen bg-black" />}>
+          {route === '/' && <HomePage onNavigate={navigate} />}
+          {route === '/servicos' && (
+            <ServicosPage
+              initialServiceId={focusedServiceId}
+              onNavigate={navigate}
+              onScheduleWithService={handleScheduleWithService}
+            />
+          )}
+          {route === '/agendar' && <AgendarPage preselectedServiceId={scheduleServiceId} />}
+          {route === '/painel-85' && <CrmPage onNavigate={navigate} />}
+          {route === '/acompanhar' && <AcompanharPage />}
+        </Suspense>
       </main>
 
       {!isCrm && <Footer currentRoute={route} onNavigate={navigate} />}

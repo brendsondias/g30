@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -30,7 +30,9 @@ import {
   loadSiteContent,
   type SiteContentConfig,
 } from '../data/siteContentStore';
-import { HeroEmblem3D } from '../components/HeroEmblem3D';
+const HeroEmblem3D = lazy(() =>
+  import('../components/HeroEmblem3D').then((m) => ({ default: m.HeroEmblem3D }))
+);
 import { Gallery3D } from '../components/Gallery3D';
 import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
 import { BorderBeam } from '../components/BorderBeam';
@@ -113,11 +115,13 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   return (
     <div>
       {/* 0. HERO */}
-      <section className="relative flex min-h-dvh items-center overflow-hidden bg-black pb-16 pt-24 sm:pt-28">
+      <section className="relative flex min-h-dvh flex-col justify-center overflow-hidden bg-black pb-10 pt-24 sm:pb-16 sm:pt-28">
         {/* Background photo */}
         <img
           src={content.heroImage}
           alt="Veículo no estúdio G30 Estética Automotiva"
+          fetchPriority="high"
+          decoding="async"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[72%_46%] opacity-40 brightness-[0.68] contrast-[1.22] saturate-[0.72]"
         />
 
@@ -181,11 +185,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 {content.heroSubtitle}
               </p>
 
-              <div className="flex flex-wrap items-center gap-3.5 pt-1">
+              <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5">
                 <button
                   type="button"
                   onClick={() => onNavigate('/agendar')}
-                  className="shiny-cta px-6 py-3 text-sm font-semibold"
+                  className="shiny-cta w-full justify-center px-6 py-3 text-sm font-semibold sm:w-auto"
                 >
                   <span className="shiny-cta-label">Montar orçamento →</span>
                 </button>
@@ -193,7 +197,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                   href={WHATSAPP_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="shiny-cta shiny-cta--obsidian px-6 py-3 text-sm font-semibold"
+                  className="shiny-cta shiny-cta--obsidian w-full justify-center px-6 py-3 text-sm font-semibold sm:w-auto"
                 >
                   <span className="shiny-cta-label">Chamar no WhatsApp</span>
                 </a>
@@ -219,7 +223,17 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
 
             {/* Right 3D Emblem */}
             <div className="flex justify-center lg:col-span-5 lg:justify-end">
-              <HeroEmblem3D />
+              <Suspense
+                fallback={
+                  <div className="flex h-[220px] w-[220px] items-center justify-center rounded-full border border-[#3A2B0A] bg-[#0C0A05] sm:h-[310px] sm:w-[310px] lg:h-[365px] lg:w-[365px]">
+                    <span className="font-[family-name:var(--font-display)] text-2xl text-[#FCBA25]">
+                      G30
+                    </span>
+                  </div>
+                }
+              >
+                <HeroEmblem3D />
+              </Suspense>
             </div>
           </div>
         </div>
@@ -228,7 +242,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <button
           type="button"
           onClick={scrollToProjects}
-          className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.24em] text-[#A89F95] transition-colors hover:text-[#FCBA25]"
+          className="relative z-10 mt-8 self-center font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.24em] text-[#A89F95] transition-colors hover:text-[#FCBA25] lg:absolute lg:bottom-5 lg:left-1/2 lg:mt-0 lg:-translate-x-1/2"
         >
           VER PROJETOS ↓
         </button>
@@ -244,7 +258,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       {/* 2. MAIN SERVICES */}
       <section
         id="servicos-principais"
-        className="relative border-t border-[#241C0A] bg-black py-20 sm:py-24"
+        className="relative border-t border-[#241C0A] bg-black py-12 sm:py-20 lg:py-24"
       >
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
           <Reveal className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
@@ -269,18 +283,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </button>
           </Reveal>
 
-          {/* 4 Cards (sticky-stacking on mobile, 2x2 grid on desktop) */}
-          <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2">
-            {FEATURED_SERVICES.map((srv, idx) => {
-              const mobileTop = 88 + idx * 14;
-              return (
-                <button
-                  key={srv.id}
-                  type="button"
-                  onClick={() => onNavigate('/servicos', srv.id)}
-                  style={{ '--mobile-top': `${mobileTop}px` } as React.CSSProperties}
-                  className="group sticky top-[var(--mobile-top)] md:static flex flex-col justify-between rounded-2xl border border-[#2C220D] bg-[#0D0B07] p-6 text-left transition-all duration-300 hover:border-[#FCBA25]/65 hover:bg-[#141008]"
-                >
+          {/* 4 Cards (2x2 grid on desktop, clean vertical stack on mobile) */}
+          <div className="mt-8 grid grid-cols-1 gap-3.5 sm:mt-10 sm:gap-4 md:grid-cols-2">
+            {FEATURED_SERVICES.map((srv, idx) => (
+              <button
+                key={srv.id}
+                type="button"
+                onClick={() => onNavigate('/servicos', srv.id)}
+                className="group flex flex-col justify-between rounded-2xl border border-[#2C220D] bg-[#0D0B07] p-5 text-left transition-all duration-300 hover:border-[#FCBA25]/65 hover:bg-[#141008] sm:p-6"
+              >
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="font-[family-name:var(--font-mono)] text-[11px] text-[#FCBA25]">
@@ -302,8 +313,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#FCBA25]" />
                   </div>
                 </button>
-              );
-            })}
+            ))}
           </div>
 
           {/* Full-width Featured Catalog Banner */}
@@ -343,7 +353,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       </section>
 
       {/* 2.5 MULTIMÍDIA & CARPLAY (3 CAMINHOS) + MARCAS */}
-      <section className="relative border-t border-[#241C0A] bg-[#070604] py-20 sm:py-24">
+      <section className="relative border-t border-[#241C0A] bg-[#070604] py-12 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
           <Reveal className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div className="max-w-2xl space-y-2.5">
@@ -419,10 +429,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       {/* 4. HOW IT WORKS */}
       <section
         id="como-funciona-heading"
-        className="relative border-t border-[#241C0A] bg-black py-20 sm:py-24"
+        className="relative border-t border-[#241C0A] bg-black py-12 sm:py-20 lg:py-24"
       >
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12">
             {/* Sticky Left */}
             <div className="lg:col-span-5">
               <div className="space-y-5 lg:sticky lg:top-28">
@@ -482,7 +492,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                         stepRefs.current[idx] = el;
                       }}
                       onMouseEnter={() => setActiveStep(idx)}
-                      className={`relative rounded-2xl border p-6 transition-all duration-300 ${
+                      className={`relative rounded-2xl border p-4 transition-all duration-300 sm:p-6 ${
                         isCurrent
                           ? 'border-[#FCBA25]/70 bg-[#141007] shadow-[0_12px_36px_rgba(252,186,37,0.1)]'
                           : 'border-[#2C220D] bg-[#0D0B07]'
@@ -523,13 +533,13 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       </section>
 
       {/* 5. GOOGLE REVIEWS */}
-      <section className="relative overflow-hidden border-t border-[#241C0A] bg-[#080705] py-20 sm:py-24">
+      <section className="relative overflow-hidden border-t border-[#241C0A] bg-[#080705] py-12 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
           <Reveal>
             <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.22em] text-[#FCBA25]">
               Avaliações
             </p>
-            <div className="mt-4 flex flex-col justify-between gap-6 rounded-2xl border border-[#2C220D] bg-[#0D0B07] p-6 lg:flex-row lg:items-center">
+            <div className="mt-4 flex flex-col justify-between gap-5 rounded-2xl border border-[#2C220D] bg-[#0D0B07] p-4 sm:p-6 lg:flex-row lg:items-center lg:gap-6">
               <div className="flex flex-wrap items-center gap-6">
                 <div className="flex items-baseline gap-1.5">
                   <span className="font-[family-name:var(--font-display)] text-3xl text-[#F5F1EA] sm:text-4xl">
@@ -583,7 +593,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             {[...GOOGLE_REVIEWS, ...GOOGLE_REVIEWS].map((rev, idx) => (
               <article
                 key={`${rev.id}-${idx}`}
-                className="flex w-[320px] shrink-0 flex-col justify-between rounded-2xl border border-[#2C220D] bg-[#0D0B07] p-5 sm:w-[370px]"
+                className="flex w-[280px] shrink-0 flex-col justify-between rounded-2xl border border-[#2C220D] bg-[#0D0B07] p-4 sm:w-[370px] sm:p-5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -633,7 +643,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       </section>
 
       {/* 6. TRACKING CTA BANNER */}
-      <section className="relative border-t border-[#5C430E] bg-gradient-to-r from-[#2D2108] via-[#3A2B0A] to-[#261C06] py-14 sm:py-16">
+      <section className="relative border-t border-[#5C430E] bg-gradient-to-r from-[#2D2108] via-[#3A2B0A] to-[#261C06] py-10 sm:py-16">
         <div className="mx-auto flex max-w-[1200px] flex-col justify-between gap-6 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
           <div className="max-w-2xl space-y-2.5">
             <h2 className="font-[family-name:var(--font-display)] text-2xl leading-tight text-[#F5F1EA] sm:text-3xl">
@@ -655,7 +665,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       </section>
 
       {/* 7. FAQ ACCORDION */}
-      <section className="relative border-t border-[#241C0A] bg-black py-20 sm:py-24">
+      <section className="relative border-t border-[#241C0A] bg-black py-12 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-[900px] px-4 sm:px-6 lg:px-8">
           <Reveal className="text-center">
             <p className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.22em] text-[#FCBA25]">
@@ -708,7 +718,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       {/* 8. HOURS & LOCATION */}
       <section
         id="horarios-e-local"
-        className="relative border-t border-[#241C0A] bg-[#070604] py-20 sm:py-24"
+        className="relative border-t border-[#241C0A] bg-[#070604] py-12 sm:py-20 lg:py-24"
       >
         <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
           <Reveal className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -791,7 +801,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     </span>
                   </div>
 
-                  <div className="mt-6 flex items-start justify-between gap-4 rounded-xl border border-[#2C220D] bg-black/75 p-5">
+                  <div className="mt-6 flex flex-col items-start justify-between gap-3 rounded-xl border border-[#2C220D] bg-black/75 p-4 sm:flex-row sm:gap-4 sm:p-5">
                     <div>
                       <p className="font-[family-name:var(--font-display)] text-lg text-[#F5F1EA]">
                         {content.addressShort}
@@ -927,7 +937,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                       <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FCBA25]/55 bg-black/85 px-2.5 py-1 backdrop-blur-md">
                         <span className="h-2 w-2 rounded-full bg-[#F97316] shadow-[0_0_8px_#F97316]" />
                         <span className="font-[family-name:var(--font-mono)] text-[10px] font-semibold text-[#F5F1EA]">
-                          G30 · Av. T-10, 1480 · Setor Bueno
+                          G30 · Av. T-10, 1480
+                          <span className="hidden sm:inline"> · Setor Bueno</span>
                         </span>
                       </div>
                       <span className="rounded-full border border-[#3A2B0A] bg-black/85 px-2.5 py-1 font-[family-name:var(--font-mono)] text-[10px] text-[#FCBA25] group-hover:border-[#FCBA25]">

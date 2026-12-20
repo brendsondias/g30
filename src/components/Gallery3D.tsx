@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
 import { GALLERY_SLIDES, type GallerySlide } from '../data/siteData';
 import { Reveal } from './Reveal';
@@ -16,7 +16,16 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [isCompact, setIsCompact] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
   const dragStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setIsCompact(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const total = slides.length;
 
@@ -49,7 +58,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
   return (
     <section
       id="projetos-estadio"
-      className="relative overflow-hidden border-t border-[#241C0A] bg-[#070604] py-20 sm:py-24"
+      className="relative overflow-hidden border-t border-[#241C0A] bg-[#070604] py-12 sm:py-20 lg:py-24"
     >
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
         <Reveal className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -72,7 +81,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
         <div
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
-          className="relative mt-10 h-[280px] select-none sm:h-[390px] lg:h-[420px]"
+          className="relative mt-8 h-[240px] select-none sm:mt-10 sm:h-[380px] lg:h-[420px]"
           style={{ perspective: '1300px' }}
         >
           <div className="relative flex h-full w-full items-center justify-center">
@@ -82,7 +91,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
               const isVisible = abs <= 2;
               const isActive = offset === 0;
 
-              let translateX = offset * 330;
+              let translateX = offset * (isCompact ? 175 : 330);
               let scale = 1;
               let rotateY = 0;
               let opacity = 1;
@@ -92,7 +101,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
                 rotateY = offset < 0 ? 28 : -28;
                 opacity = 0.55;
               } else if (abs === 2) {
-                translateX = offset * 280;
+                translateX = offset * (isCompact ? 155 : 280);
                 scale = 0.67;
                 rotateY = offset < 0 ? 64 : -64;
                 opacity = 0.2;

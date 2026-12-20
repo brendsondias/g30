@@ -35,7 +35,7 @@ export const Header: React.FC<HeaderProps> = ({ currentRoute, onNavigate }) => {
         <div
           onMouseLeave={() => setDropdownOpen(false)}
           className={`relative border border-[#3A2B0A]/85 bg-[#0A0906]/90 backdrop-blur-xl shadow-[0_14px_45px_rgba(0,0,0,0.78)] transition-all duration-300 ${
-            dropdownOpen ? 'rounded-2xl' : 'rounded-[28px]'
+            dropdownOpen || mobileOpen ? 'rounded-2xl' : 'rounded-[28px]'
           }`}
         >
           {/* Main bar */}
