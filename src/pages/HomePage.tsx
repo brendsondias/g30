@@ -74,6 +74,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [showEmblem3D, setShowEmblem3D] = useState(false);
   const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
@@ -81,6 +82,23 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       if (serverCfg) setContent(serverCfg);
     });
   }, []);
+
+  useEffect(() => {
+    if (showEmblem3D) return;
+    let activated = false;
+    const activate = () => {
+      if (activated) return;
+      activated = true;
+      setShowEmblem3D(true);
+    };
+    const timer = window.setTimeout(activate, 2800);
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, activate, { once: true, passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, activate));
+    };
+  }, [showEmblem3D]);
 
   useEffect(() => {
     const observers: IntersectionObserver[] = [];
@@ -222,18 +240,69 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </div>
 
             {/* Right 3D Emblem */}
-            <div className="flex justify-center lg:col-span-5 lg:justify-end">
-              <Suspense
-                fallback={
-                  <div className="flex h-[220px] w-[220px] items-center justify-center rounded-full border border-[#3A2B0A] bg-[#0C0A05] sm:h-[310px] sm:w-[310px] lg:h-[365px] lg:w-[365px]">
-                    <span className="font-[family-name:var(--font-display)] text-2xl text-[#FCBA25]">
-                      G30
-                    </span>
+            <div
+              className="flex justify-center lg:col-span-5 lg:justify-end"
+              onMouseEnter={() => setShowEmblem3D(true)}
+            >
+              {(() => {
+                const staticFallback = (
+                  <div className="relative flex flex-col items-center justify-center">
+                    <div className="relative flex h-[220px] w-[220px] items-center justify-center sm:h-[310px] sm:w-[310px] lg:h-[365px] lg:w-[365px]">
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 360 360"
+                        className="g30-hex-led-pulse pointer-events-none absolute inset-0 h-full w-full"
+                      >
+                        <polygon
+                          points="180,14 324,97 324,263 180,346 36,263 36,97"
+                          fill="none"
+                          stroke="rgba(245,241,234,0.2)"
+                          strokeWidth="1"
+                        />
+                      </svg>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 360 360"
+                        className="g30-hex-led-pulse-alt pointer-events-none absolute inset-0 h-full w-full"
+                      >
+                        <polygon
+                          points="180,34 306,107 306,253 180,326 54,253 54,107"
+                          fill="none"
+                          stroke="rgba(252,186,37,0.48)"
+                          strokeWidth="1"
+                        />
+                      </svg>
+                      <div className="relative z-10 flex h-[78%] w-[78%] flex-col items-center justify-center rounded-full border-[5px] border-[#b7b7bc] bg-[radial-gradient(circle_at_50%_42%,#1e1a12_0%,#0c0b09_65%,#050505_100%)] shadow-[0_0_40px_rgba(252,186,37,0.16)]">
+                        <div className="flex h-[90%] w-[90%] flex-col items-center justify-center rounded-full border-2 border-[#FCBA25]/55 px-3 text-center">
+                          <span className="font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.2em] text-[#D1C0A6] sm:text-[11px]">
+                            ESTÉTICA AUTOMOTIVA
+                          </span>
+                          <span className="mt-1 font-[family-name:var(--font-display)] text-4xl font-black tracking-tight text-[#FCBA25] sm:text-6xl">
+                            G30
+                          </span>
+                          <span className="mt-1 font-[family-name:var(--font-mono)] text-[10px] font-bold uppercase tracking-[0.24em] text-[#F5F1EA] sm:text-xs">
+                            SETOR BUENO
+                          </span>
+                          <span className="mt-1.5 font-[family-name:var(--font-mono)] text-[8px] uppercase tracking-[0.18em] text-[#A89F95] sm:text-[9px]">
+                            • AUTORIDADE • GOIÂNIA •
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <p className="mt-2 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.22em] text-[#A89F95]">
+                      Arraste ou toque para girar em 3D
+                    </p>
                   </div>
-                }
-              >
-                <HeroEmblem3D />
-              </Suspense>
+                );
+
+                if (!showEmblem3D) return staticFallback;
+
+                return (
+                  <Suspense fallback={staticFallback}>
+                    <HeroEmblem3D />
+                  </Suspense>
+                );
+              })()}
             </div>
           </div>
         </div>

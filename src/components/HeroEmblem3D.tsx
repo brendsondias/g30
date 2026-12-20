@@ -15,8 +15,12 @@ export const HeroEmblem3D: React.FC = () => {
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
     camera.position.set(0, 0, 5.1);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
@@ -51,13 +55,13 @@ export const HeroEmblem3D: React.FC = () => {
       metalness: 0.92,
       roughness: 0.18,
     });
-    const bodyGeo = new THREE.CylinderGeometry(1.42, 1.42, 0.2, 72);
+    const bodyGeo = new THREE.CylinderGeometry(1.42, 1.42, 0.2, 48);
     bodyGeo.rotateX(Math.PI / 2);
     const bodyMesh = new THREE.Mesh(bodyGeo, chromeMat);
     emblemGroup.add(bodyMesh);
 
     // Outer beveled chrome torus rim (front & back)
-    const rimGeo = new THREE.TorusGeometry(1.41, 0.065, 24, 96);
+    const rimGeo = new THREE.TorusGeometry(1.41, 0.065, 16, 64);
     const frontRim = new THREE.Mesh(rimGeo, chromeMat);
     frontRim.position.z = 0.095;
     emblemGroup.add(frontRim);
@@ -74,7 +78,7 @@ export const HeroEmblem3D: React.FC = () => {
       emissive: 0x3a2804,
       emissiveIntensity: 0.45,
     });
-    const innerRingGeo = new THREE.TorusGeometry(1.26, 0.022, 16, 96);
+    const innerRingGeo = new THREE.TorusGeometry(1.26, 0.022, 12, 64);
     const frontGoldRing = new THREE.Mesh(innerRingGeo, goldMat);
     frontGoldRing.position.z = 0.106;
     emblemGroup.add(frontGoldRing);
@@ -83,12 +87,13 @@ export const HeroEmblem3D: React.FC = () => {
     backGoldRing.position.z = -0.106;
     emblemGroup.add(backGoldRing);
 
-    // Canvas-generated Junin 85 emblem texture
+    // Canvas-generated Junin 85 emblem texture (512x512 for fast WebGL upload)
     const texCanvas = document.createElement('canvas');
-    texCanvas.width = 1024;
-    texCanvas.height = 1024;
+    texCanvas.width = 512;
+    texCanvas.height = 512;
     const ctx = texCanvas.getContext('2d');
     if (ctx) {
+      ctx.scale(0.5, 0.5);
       const grad = ctx.createRadialGradient(512, 460, 40, 512, 512, 512);
       grad.addColorStop(0, '#1e1a12');
       grad.addColorStop(0.65, '#0c0b09');
@@ -202,9 +207,14 @@ export const HeroEmblem3D: React.FC = () => {
     window.addEventListener('resize', onResize);
 
     let raf = 0;
+    let isVisible = true;
     const clock = new THREE.Clock();
 
     const animate = () => {
+      if (!isVisible || document.hidden) {
+        raf = 0;
+        return;
+      }
       raf = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
 
@@ -220,10 +230,33 @@ export const HeroEmblem3D: React.FC = () => {
 
       renderer.render(scene, camera);
     };
+
+    const startLoop = () => {
+      if (!raf && isVisible && !document.hidden) {
+        raf = requestAnimationFrame(animate);
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries[0]?.isIntersecting ?? true;
+        if (isVisible) startLoop();
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(container);
+
+    const onVisibilityChange = () => {
+      if (!document.hidden && isVisible) startLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     animate();
 
     return () => {
       cancelAnimationFrame(raf);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', onResize);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);

@@ -68,7 +68,7 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
   heroTitleEnd: 'no assunto.',
   heroSubtitle:
     'Película PPF, Window Blue®, vitrificação cerâmica, som automotivo e CarPlay no coração do Setor Bueno em Goiânia. Você deixa o carro na Av. T-10 ou a gente busca.',
-  heroImage: '/assets/aistudio/01-hero-bmw-g30_3c4cab94.jpg',
+  heroImage: '/assets/aistudio/01-hero-bmw-g30_3c4cab94.webp',
 
   galleryEyebrow: 'PROJETOS NO ESTÚDIO',
   galleryTitle: 'Trabalhos recentes no box.',
