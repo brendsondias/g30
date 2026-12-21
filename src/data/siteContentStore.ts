@@ -113,13 +113,35 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
 
 const SITE_CONTENT_STORAGE_KEY = 'g30_site_content_v1';
 
+function normalizeAssetUrl(url: string): string {
+  return typeof url === 'string' && url.startsWith('/assets/') && url.endsWith('.jpg')
+    ? `${url.slice(0, -4)}.webp`
+    : url;
+}
+
+function normalizeSiteContent(cfg: SiteContentConfig): SiteContentConfig {
+  return {
+    ...cfg,
+    heroImage: normalizeAssetUrl(cfg.heroImage),
+    gallerySlides: cfg.gallerySlides.map((s) => ({
+      ...s,
+      image: normalizeAssetUrl(s.image),
+    })),
+    beforeAfterItems: cfg.beforeAfterItems.map((item) => ({
+      ...item,
+      beforeImage: normalizeAssetUrl(item.beforeImage),
+      afterImage: normalizeAssetUrl(item.afterImage),
+    })),
+  };
+}
+
 export function loadSiteContent(): SiteContentConfig {
   try {
     const raw = localStorage.getItem(SITE_CONTENT_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        return {
+        return normalizeSiteContent({
           ...DEFAULT_SITE_CONTENT,
           ...parsed,
           gallerySlides:
@@ -130,7 +152,7 @@ export function loadSiteContent(): SiteContentConfig {
             Array.isArray(parsed.beforeAfterItems) && parsed.beforeAfterItems.length > 0
               ? parsed.beforeAfterItems
               : DEFAULT_SITE_CONTENT.beforeAfterItems,
-        };
+        });
       }
     }
   } catch {
@@ -160,7 +182,7 @@ export async function fetchSiteContentFromServer(): Promise<SiteContentConfig | 
     if (!res.ok) return null;
     const data = await res.json();
     if (data.siteContent && typeof data.siteContent === 'object') {
-      const merged: SiteContentConfig = {
+      const merged = normalizeSiteContent({
         ...DEFAULT_SITE_CONTENT,
         ...data.siteContent,
         gallerySlides:
@@ -172,7 +194,7 @@ export async function fetchSiteContentFromServer(): Promise<SiteContentConfig | 
           data.siteContent.beforeAfterItems.length > 0
             ? data.siteContent.beforeAfterItems
             : DEFAULT_SITE_CONTENT.beforeAfterItems,
-      };
+      });
       saveSiteContent(merged, false);
       return merged;
     }
