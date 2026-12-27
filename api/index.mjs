@@ -1,7 +1,24 @@
 import fs from 'node:fs';
+import { createClient } from 'redis';
 
 const TMP_DB_PATH = '/tmp/g30-db.json';
 const REDIS_KEY = 'g30_estetica_db_v1';
+
+let redisClient = null;
+async function getTcpRedisClient() {
+  const url = process.env.REDIS_URL;
+  if (!url) return null;
+  if (!redisClient) {
+    redisClient = createClient({ url });
+    redisClient.on('error', () => {
+      // ignore transient errors; handled in readDb/writeDb
+    });
+  }
+  if (!redisClient.isOpen) {
+    await redisClient.connect();
+  }
+  return redisClient;
+}
 
 const DEFAULT_DB = {
   ownerAccount: {
@@ -174,6 +191,17 @@ function getRedisConfig() {
 }
 
 async function readDb() {
+  try {
+    const client = await getTcpRedisClient();
+    if (client) {
+      const raw = await client.get(REDIS_KEY);
+      if (raw) {
+        return { ...structuredClone(DEFAULT_DB), ...JSON.parse(raw) };
+      }
+    }
+  } catch {
+    // fallback to REST Redis or /tmp
+  }
   const redis = getRedisConfig();
   if (redis) {
     try {
@@ -203,6 +231,14 @@ async function readDb() {
 
 async function writeDb(db) {
   const json = JSON.stringify(db);
+  try {
+    const client = await getTcpRedisClient();
+    if (client) {
+      await client.set(REDIS_KEY, json);
+    }
+  } catch {
+    // ignore
+  }
   const redis = getRedisConfig();
   if (redis) {
     try {
