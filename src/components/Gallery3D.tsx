@@ -17,6 +17,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
   const [activeIndex, setActiveIndex] = useState(0);
   const [outgoingIndex, setOutgoingIndex] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
   const [expandAnimMode, setExpandAnimMode] = useState<'expand' | 'swap'>('expand');
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -28,6 +29,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
   const dragStartX = useRef<number | null>(null);
   const wasDragged = useRef(false);
   const swapTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const onResize = () => setIsCompact(window.innerWidth < 640);
@@ -52,15 +54,25 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
     return () => window.clearInterval(timer);
   }, [expanded, isHovered, isDragging, total]);
 
+  const closeExpanded = () => {
+    if (!expanded || isClosing) return;
+    setIsClosing(true);
+    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      setExpanded(false);
+      setIsClosing(false);
+    }, 340);
+  };
+
   // Escape key collapses expanded view back to carousel
   useEffect(() => {
     if (!expanded) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false);
+      if (e.key === 'Escape') closeExpanded();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [expanded]);
+  }, [expanded, isClosing]);
 
   const getOffset = (idx: number) => {
     let diff = idx - activeIndex;
@@ -117,6 +129,8 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
       return;
     }
     if (swapTimerRef.current) window.clearTimeout(swapTimerRef.current);
+    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    setIsClosing(false);
     setOutgoingIndex(null);
     setExpandAnimMode('expand');
     goTo(idx);
@@ -124,6 +138,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
   };
 
   const swapExpandedTo = (idx: number) => {
+    if (isClosing) return;
     const normalized = ((idx % total) + total) % total;
     if (normalized === activeIndex) return;
     if (swapTimerRef.current) window.clearTimeout(swapTimerRef.current);
@@ -138,6 +153,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
   useEffect(() => {
     return () => {
       if (swapTimerRef.current) window.clearTimeout(swapTimerRef.current);
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     };
   }, []);
 
@@ -180,7 +196,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
             onPointerMove={handlePointerMove}
             onPointerUp={finishDrag}
             onPointerCancel={finishDrag}
-            className={`relative mt-8 h-[280px] select-none touch-pan-y sm:mt-10 sm:h-[420px] lg:h-[440px] ${
+            className={`g30-carousel-in relative mt-8 h-[280px] select-none touch-pan-y sm:mt-10 sm:h-[420px] lg:h-[440px] ${
               isDragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
             style={{ perspective: '1300px' }}
@@ -265,7 +281,11 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
           <div className="mt-8 space-y-4 sm:mt-10 sm:space-y-5">
             <div
               className={`relative aspect-[16/10] w-full max-h-[580px] overflow-hidden rounded-2xl border border-[#FCBA25]/45 bg-[#090806] shadow-[0_28px_80px_rgba(0,0,0,0.9)] ${
-                expandAnimMode === 'expand' ? 'g30-gallery-expand' : ''
+                isClosing
+                  ? 'g30-gallery-collapse'
+                  : expandAnimMode === 'expand'
+                    ? 'g30-gallery-expand'
+                    : ''
               }`}
             >
               {/* Outgoing image animating out */}
@@ -306,7 +326,7 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setExpanded(false)}
+                  onClick={closeExpanded}
                   aria-label="Voltar ao carrossel"
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#3A2B0A] bg-black/75 px-3.5 py-1.5 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.14em] text-[#F5F1EA] backdrop-blur-sm transition-colors hover:border-[#FCBA25] hover:text-[#FCBA25]"
                 >
@@ -345,7 +365,11 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
             </div>
 
             {/* Other photos moved below as smaller thumbnails */}
-            <div className="g30-gallery-thumbs grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-7 md:gap-3">
+            <div
+              className={`grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-7 md:gap-3 ${
+                isClosing ? 'g30-thumbs-collapse' : 'g30-gallery-thumbs'
+              }`}
+            >
               {otherSlides.map(({ slide, idx }) => (
                 <button
                   key={slide.id}
