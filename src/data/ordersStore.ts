@@ -437,6 +437,34 @@ export function savePreBookings(list: PreBooking[], sync = true): void {
 
 const LEADS_STORAGE_KEY = 'junin85_leads_v1';
 const REVIEWS_STORAGE_KEY = 'junin85_reviews_v1';
+const WAITING_STORAGE_KEY = 'junin85_waiting_v1';
+
+export function loadWaitingOrders(): CrmOrder[] {
+  try {
+    const raw = localStorage.getItem(WAITING_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function saveWaitingOrders(waitingOrders: CrmOrder[], sync = true): void {
+  try {
+    localStorage.setItem(WAITING_STORAGE_KEY, JSON.stringify(waitingOrders));
+  } catch {
+    // ignore
+  }
+  if (sync) {
+    fetch('/api/waiting', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ waitingOrders }),
+    }).catch(() => {});
+  }
+}
 
 export function loadCustomerLeads(): CustomerLead[] {
   try {
@@ -646,6 +674,7 @@ export async function hydrateStoreFromServer(): Promise<{
   quotes: CustomerQuote[];
   leads: CustomerLead[];
   reviews: ReviewEntry[];
+  waitingOrders: CrmOrder[];
   prices: Record<string, number>;
   attendants: AttendantAccount[];
   ownerProfile: OwnerProfile | null;
@@ -659,6 +688,7 @@ export async function hydrateStoreFromServer(): Promise<{
     if (Array.isArray(data.quotes)) saveCustomerQuotes(data.quotes, false);
     if (Array.isArray(data.leads)) saveCustomerLeads(data.leads, false);
     if (Array.isArray(data.reviews)) saveReviewEntries(data.reviews, false);
+    if (Array.isArray(data.waitingOrders)) saveWaitingOrders(data.waitingOrders, false);
     if (data.prices) saveServicePrices(data.prices, false);
     if (Array.isArray(data.attendants)) saveAttendants(data.attendants);
     if (data.ownerProfile) saveOwnerProfile(data.ownerProfile);

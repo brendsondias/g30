@@ -184,6 +184,7 @@ const DEFAULT_DB = {
   ],
   leads: [],
   reviews: [],
+  waitingOrders: [],
   siteContent: null,
 };
 
@@ -271,6 +272,7 @@ function sanitizeState(db) {
     quotes: db.quotes || [],
     leads: db.leads || [],
     reviews: db.reviews || [],
+    waitingOrders: db.waitingOrders || [],
     prices: db.prices || {},
     attendants: (db.attendants || []).map(({ password: _pw, ...rest }) => rest),
     ownerProfile: db.ownerAccount
@@ -457,6 +459,15 @@ export default async function handler(req, res) {
       const db = await readDb();
       if (Array.isArray(payload.reviews)) {
         db.reviews = payload.reviews;
+        await writeDb(db);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (pathname === '/api/waiting' && req.method === 'PUT') {
+      const db = await readDb();
+      if (Array.isArray(payload.waitingOrders)) {
+        db.waitingOrders = payload.waitingOrders;
         await writeDb(db);
       }
       return res.status(200).json({ ok: true });

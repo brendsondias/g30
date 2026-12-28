@@ -19,6 +19,7 @@ import {
   Menu,
   MessageCircle,
   Palette,
+  PauseCircle,
   Pencil,
   Plus,
   RefreshCw,
@@ -50,6 +51,7 @@ import {
   loadPreBookings,
   loadReviewEntries,
   loadServicePrices,
+  loadWaitingOrders,
   loginCrmUser,
   saveCrmOrders,
   saveCrmSession,
@@ -58,6 +60,7 @@ import {
   savePreBookings,
   saveReviewEntries,
   saveServicePrices,
+  saveWaitingOrders,
   STAGES,
   todayIsoDate,
   toggleAttendantOnServer,
@@ -84,6 +87,7 @@ interface CrmPageProps {
 
 type CrmTab =
   | 'patio'
+  | 'em-espera'
   | 'orcamentos'
   | 'pre-agendados'
   | 'agenda'
@@ -148,6 +152,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   const [quotes, setQuotes] = useState<CustomerQuote[]>(() => loadCustomerQuotes());
   const [leads, setLeads] = useState<CustomerLead[]>(() => loadCustomerLeads());
   const [reviews, setReviews] = useState<ReviewEntry[]>(() => loadReviewEntries());
+  const [waitingOrders, setWaitingOrders] = useState<CrmOrder[]>(() => loadWaitingOrders());
   const [servicePrices, setServicePrices] = useState<Record<string, number>>(() =>
     loadServicePrices()
   );
@@ -197,6 +202,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
         if (Array.isArray(data.quotes)) setQuotes(data.quotes);
         if (Array.isArray(data.leads)) setLeads(data.leads);
         if (Array.isArray(data.reviews)) setReviews(data.reviews);
+        if (Array.isArray(data.waitingOrders)) setWaitingOrders(data.waitingOrders);
         if (data.prices) setServicePrices(data.prices);
         if (Array.isArray(data.attendants)) setAttendants(data.attendants);
         if (data.ownerProfile) {
@@ -248,6 +254,11 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     if (!serverHydratedRef.current) return;
     saveReviewEntries(reviews);
   }, [reviews]);
+
+  useEffect(() => {
+    if (!serverHydratedRef.current) return;
+    saveWaitingOrders(waitingOrders);
+  }, [waitingOrders]);
 
   useEffect(() => {
     if (!serverHydratedRef.current) return;
@@ -303,6 +314,18 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
         item.id.toLowerCase().includes(q)
     );
   }, [preBookings, search]);
+
+  const filteredWaitingOrders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return waitingOrders;
+    return waitingOrders.filter(
+      (o) =>
+        o.client.toLowerCase().includes(q) ||
+        o.vehicle.toLowerCase().includes(q) ||
+        o.plate.toLowerCase().includes(q) ||
+        o.os.toLowerCase().includes(q)
+    );
+  }, [waitingOrders, search]);
 
   const carsInPatioCount = useMemo(
     () => orders.filter((o) => o.stage !== 'Pronto' && o.stage !== 'Agendado').length,
@@ -410,6 +433,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
         setQuotes(fresh.quotes);
         if (Array.isArray(fresh.leads)) setLeads(fresh.leads);
         if (Array.isArray(fresh.reviews)) setReviews(fresh.reviews);
+        if (Array.isArray(fresh.waitingOrders)) setWaitingOrders(fresh.waitingOrders);
         setServicePrices(fresh.prices);
         setAttendants(fresh.attendants);
         if (fresh.ownerProfile) {
@@ -474,6 +498,31 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     if (selectedOrder?.os === order.os) {
       setSelectedOrder(null);
     }
+  };
+
+  const handleCancelPatioOrder = (order: CrmOrder) => {
+    setOrders((prev) => prev.filter((o) => o.os !== order.os));
+    if (selectedOrder?.os === order.os) {
+      setSelectedOrder(null);
+    }
+  };
+
+  const handleMoveToWaiting = (order: CrmOrder) => {
+    setOrders((prev) => prev.filter((o) => o.os !== order.os));
+    setWaitingOrders((prev) => [order, ...prev.filter((w) => w.os !== order.os)]);
+    if (selectedOrder?.os === order.os) {
+      setSelectedOrder(null);
+    }
+  };
+
+  const handleMoveFromWaitingToPatio = (order: CrmOrder) => {
+    setWaitingOrders((prev) => prev.filter((o) => o.os !== order.os));
+    setOrders((prev) => [order, ...prev.filter((o) => o.os !== order.os)]);
+    setActiveTab('patio');
+  };
+
+  const handleCancelWaitingOrder = (order: CrmOrder) => {
+    setWaitingOrders((prev) => prev.filter((o) => o.os !== order.os));
   };
 
   const advanceStage = (order: CrmOrder) => {
@@ -842,6 +891,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     ownerOnly?: boolean;
   }[] = [
     { id: 'patio', label: 'Pátio', icon: LayoutGrid },
+    { id: 'em-espera', label: 'Em espera', icon: PauseCircle, badge: waitingOrders.length || undefined },
     { id: 'orcamentos', label: 'Orçamentos de clientes', icon: FileText, badge: quotes.length || undefined },
     { id: 'pre-agendados', label: 'Pré-agendados', icon: Clock, badge: preBookings.length || undefined },
     { id: 'agenda', label: 'Agenda e Horários', icon: Calendar },
@@ -987,6 +1037,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
               </p>
               <h1 className="font-[family-name:var(--font-display)] text-xl text-[#F5F1EA] sm:text-2xl">
                 {activeTab === 'patio' && 'PAINEL DO PÁTIO'}
+                {activeTab === 'em-espera' && 'VEÍCULOS EM ESPERA'}
                 {activeTab === 'orcamentos' && 'ORÇAMENTOS DE CLIENTES'}
                 {activeTab === 'pre-agendados' && 'PRÉ-AGENDADOS'}
                 {activeTab === 'agenda' && 'AGENDA E HORÁRIOS'}
@@ -1238,6 +1289,23 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                                   >
                                     Abrir ficha
                                   </button>
+
+                                  <div className="grid grid-cols-2 gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMoveToWaiting(order)}
+                                      className="rounded-full border border-[#2C220D] bg-black/60 py-1 text-[10px] font-medium text-[#D1C0A6] transition-colors hover:border-[#FCBA25]/60 hover:text-[#FCBA25]"
+                                    >
+                                      Em espera
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCancelPatioOrder(order)}
+                                      className="rounded-full border border-[#2C220D] bg-black/60 py-1 text-[10px] font-medium text-[#A89F95] transition-colors hover:border-red-500/50 hover:text-red-400"
+                                    >
+                                      Cancelar
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
                             );
@@ -1248,6 +1316,73 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* TAB: EM ESPERA */}
+          {activeTab === 'em-espera' && (
+            <div className="mt-6 space-y-4">
+              <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-4">
+                <p className="text-xs font-semibold text-[#F5F1EA]">
+                  Veículos em espera fora do Pátio
+                </p>
+                <p className="text-[11px] text-[#A89F95]">
+                  Mova um veículo do Pátio para cá quando precisar liberar vaga, volte para o Pátio
+                  quando retomar ou cancele o serviço.
+                </p>
+              </div>
+
+              {filteredWaitingOrders.length === 0 ? (
+                <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-8 text-center text-sm text-[#A89F95]">
+                  Nenhum veículo em espera no momento.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredWaitingOrders.map((order) => (
+                    <div
+                      key={order.os}
+                      className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5 lg:flex-row lg:items-center"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-[#FCBA25]/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-[#FCBA25]">
+                            {order.os}
+                          </span>
+                          <span className="text-sm font-bold text-[#F5F1EA]">
+                            {order.vehicle}
+                            {order.color ? ` (${order.color})` : ''} · {order.plate}
+                          </span>
+                          <span className="rounded-full border border-[#2C220D] bg-black/60 px-2 py-0.5 text-[10px] text-[#A89F95]">
+                            {order.stage}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#A89F95]">
+                          Cliente: <strong className="text-[#F5F1EA]">{order.client}</strong> ·{' '}
+                          {order.phone} · {formatBRL(order.value)}
+                        </p>
+                        <p className="text-xs text-[#D1C0A6]">{order.services.join(' + ')}</p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveFromWaitingToPatio(order)}
+                          className="shiny-cta px-4 py-2 text-xs font-semibold"
+                        >
+                          <span className="shiny-cta-label">Voltar ao Pátio →</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCancelWaitingOrder(order)}
+                          className="rounded-xl border border-[#2C220D] bg-black/60 px-3.5 py-2 text-xs font-medium text-[#A89F95] transition-colors hover:border-red-500/50 hover:text-red-400"
+                        >
+                          Cancelar serviço
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -2209,6 +2344,20 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                 {formatBRL(selectedOrder.value)}
               </span>
               <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleMoveToWaiting(selectedOrder)}
+                  className="rounded-full border border-[#3A2B0A] bg-[#141007] px-3.5 py-2 text-xs font-medium text-[#D1C0A6] hover:border-[#FCBA25] hover:text-[#FCBA25]"
+                >
+                  Colocar em espera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCancelPatioOrder(selectedOrder)}
+                  className="rounded-full border border-[#2C220D] bg-black/60 px-3.5 py-2 text-xs font-medium text-[#A89F95] hover:border-red-500/50 hover:text-red-400"
+                >
+                  Cancelar serviço
+                </button>
                 {selectedOrder.stage === 'Pronto' && (
                   <>
                     <a
