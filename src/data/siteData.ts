@@ -372,6 +372,23 @@ export const SERVICES: ServiceItem[] = [
       'Cristalização de para-brisa com efeito hidrorrepelente',
     ],
   },
+  {
+    id: 'pedido-revisao',
+    code: '13',
+    name: 'Pedido de Revisão',
+    category: 'Proteção',
+    duration: 'Meio período',
+    minDays: 0.5,
+    maxDays: 0.5,
+    shortDesc: 'Revisão periódica e acompanhamento pós-serviço de PPF, vitrificação ou película.',
+    fullDesc:
+      'Inspeção completa de manutenção para manter garantia e acabamento de PPF, vitrificação cerâmica ou películas instaladas na G30.',
+    included: [
+      'Avaliação técnica das bordas de PPF, brilho da vitrificação ou película',
+      'Limpeza técnica de manutenção e conferência de hidrofobia',
+      'Registro na aba Revisões com acompanhamento pós-serviço',
+    ],
+  },
 ];
 
 export const GALLERY_SLIDES: GallerySlide[] = [

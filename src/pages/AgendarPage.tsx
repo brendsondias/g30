@@ -152,7 +152,7 @@ export const AgendarPage: React.FC<AgendarPageProps> = ({ preselectedServiceId }
       preferredTime: selectedTime,
       estimatedValue: estimatedTotal,
       levaTraz,
-      isReviewRequest,
+      isReviewRequest: isReviewRequest || selectedServices.includes('pedido-revisao'),
       notes: notes.trim() || undefined,
     });
     setErrorMsg('');

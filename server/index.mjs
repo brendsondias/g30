@@ -70,6 +70,7 @@ const DEFAULT_DB = {
     'plotter-automotivo': 800,
     'pelicula-residencial': 950,
     'polimento-cristalizacao': 750,
+    'pedido-revisao': 0,
   },
   orders: [
     {

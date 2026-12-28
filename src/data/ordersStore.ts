@@ -128,6 +128,7 @@ export const DEFAULT_SERVICE_PRICES: Record<string, number> = {
   'plotter-automotivo': 800,
   'pelicula-residencial': 950,
   'polimento-cristalizacao': 750,
+  'pedido-revisao': 0,
 };
 
 export const INITIAL_CRM_ORDERS: CrmOrder[] = [
