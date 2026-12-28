@@ -19,6 +19,7 @@ import {
   Menu,
   MessageCircle,
   Palette,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -67,6 +68,7 @@ import {
   type CustomerLead,
   type CustomerQuote,
   type KanbanStage,
+  type LeadStatus,
   type OwnerProfile,
   type PreBooking,
   type ReviewEntry,
@@ -154,6 +156,8 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   const [pricesSavedToast, setPricesSavedToast] = useState(false);
   const [search, setSearch] = useState('');
   const [leadSearch, setLeadSearch] = useState('');
+  const [leadCategory, setLeadCategory] = useState<'Todos' | LeadStatus>('Todos');
+  const [editingLead, setEditingLead] = useState<CustomerLead | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [draggedOs, setDraggedOs] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<KanbanStage | null>(null);
@@ -312,16 +316,18 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
 
   const filteredLeads = useMemo(() => {
     const q = leadSearch.trim().toLowerCase();
-    if (!q) return leads;
-    return leads.filter(
-      (item) =>
+    return leads.filter((item) => {
+      if (leadCategory !== 'Todos' && item.status !== leadCategory) return false;
+      if (!q) return true;
+      return (
         item.client.toLowerCase().includes(q) ||
         item.vehicle.toLowerCase().includes(q) ||
         item.color.toLowerCase().includes(q) ||
         item.plate.toLowerCase().includes(q) ||
         item.phone.toLowerCase().includes(q)
-    );
-  }, [leads, leadSearch]);
+      );
+    });
+  }, [leads, leadSearch, leadCategory]);
 
   const upsertLead = (entry: {
     client: string;
@@ -330,7 +336,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     color?: string;
     plate: string;
     services: string[];
-    status: 'Aceito' | 'Finalizado';
+    status: LeadStatus;
   }) => {
     const normPlate = entry.plate.trim().toUpperCase();
     const normPhone = entry.phone.replace(/\D/g, '');
@@ -535,7 +541,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       color: created.color,
       plate: created.plate,
       services: created.services,
-      status: 'Aceito',
+      status: 'Pátio',
     });
     setNewClient('');
     setNewPhone('');
@@ -582,7 +588,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       color: quote.color,
       plate: quote.plate,
       services: quote.services,
-      status: 'Aceito',
+      status: 'Pátio',
     });
     setQuotes((prev) => prev.filter((q) => q.id !== quote.id));
     setActiveTab('patio');
@@ -617,7 +623,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       color: quote.color,
       plate: quote.plate,
       services: quote.services,
-      status: 'Aceito',
+      status: 'Pátio',
     });
     setQuotes((prev) => prev.filter((q) => q.id !== quote.id));
     setActiveTab('pre-agendados');
@@ -666,7 +672,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       color: pre.color,
       plate: pre.plate,
       services: pre.services,
-      status: 'Aceito',
+      status: 'Pátio',
     });
     setPreBookings((prev) => prev.filter((p) => p.id !== pre.id));
     setActiveTab('patio');
@@ -1620,7 +1626,6 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
               {/* Attendants List */}
               <div className="space-y-3 lg:col-span-7">
                 {attendants.map((att) => {
-                  const totalOs = orders.filter((o) => o.attendantId === att.id).length;
                   return (
                     <div
                       key={att.id}
@@ -1644,7 +1649,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                           Login: {att.email}
                         </p>
                         <p className="text-xs text-[#A89F95]">
-                          Criado em {att.createdAt} · {totalOs} OS registradas
+                          Criado em {att.createdAt}
                         </p>
                       </div>
 
@@ -1675,100 +1680,258 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
           {/* TAB: DADOS DOS CLIENTES (LEADS — ACESSÍVEL PARA DONO E ATENDENTE) */}
           {activeTab === 'dados-clientes' && (
             <div className="mt-6 space-y-4">
-              <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-4 sm:flex-row sm:items-center">
-                <div>
-                  <p className="text-xs font-semibold text-[#F5F1EA]">
-                    Leads e Dados dos Clientes
-                  </p>
-                  <p className="text-[11px] text-[#A89F95]">
-                    Todos os clientes com orçamento aceito ou serviço finalizado ficam salvos aqui
-                    com acesso direto ao WhatsApp.
-                  </p>
+              <div className="space-y-4 rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-4">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-xs font-semibold text-[#F5F1EA]">
+                      Leads e Dados dos Clientes
+                    </p>
+                    <p className="text-[11px] text-[#A89F95]">
+                      Acompanhe os clientes desde o orçamento até o pátio e finalização, edite ou
+                      chame direto no WhatsApp.
+                    </p>
+                  </div>
+                  <div className="relative w-full sm:w-80">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A89F95]" />
+                    <input
+                      type="text"
+                      value={leadSearch}
+                      onChange={(e) => setLeadSearch(e.target.value)}
+                      placeholder="Buscar por nome, modelo, cor ou placa..."
+                      className="w-full rounded-xl border border-[#2C220D] bg-black/75 py-2 pl-9 pr-3 text-xs text-[#F5F1EA] placeholder-[#A89F95]/70 outline-none focus:border-[#FCBA25]"
+                    />
+                  </div>
                 </div>
-                <div className="relative w-full sm:w-80">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A89F95]" />
-                  <input
-                    type="text"
-                    value={leadSearch}
-                    onChange={(e) => setLeadSearch(e.target.value)}
-                    placeholder="Buscar por nome, modelo, cor ou placa..."
-                    className="w-full rounded-xl border border-[#2C220D] bg-black/75 py-2 pl-9 pr-3 text-xs text-[#F5F1EA] placeholder-[#A89F95]/70 outline-none focus:border-[#FCBA25]"
-                  />
+
+                {/* Category Filters */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {(['Todos', 'Orçamento', 'Pátio', 'Finalizado'] as const).map((cat) => {
+                    const count =
+                      cat === 'Todos'
+                        ? leads.length
+                        : leads.filter((l) => l.status === cat).length;
+                    const active = leadCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setLeadCategory(cat)}
+                        className={`rounded-full border px-3 py-1 font-[family-name:var(--font-mono)] text-[11px] transition-colors ${
+                          active
+                            ? 'border-[#FCBA25] bg-[#FCBA25] font-bold text-black'
+                            : 'border-[#2C220D] bg-black/60 text-[#D1C0A6] hover:border-[#FCBA25]/60'
+                        }`}
+                      >
+                        {cat} ({count})
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {filteredLeads.length === 0 ? (
                 <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-8 text-center text-sm text-[#A89F95]">
-                  Nenhum cliente encontrado. Aceite um orçamento ou finalize um serviço para
-                  registrar o lead aqui.
+                  Nenhum cliente encontrado nesta categoria.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {filteredLeads.map((lead) => (
-                    <div
-                      key={lead.id}
-                      className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5"
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-sm font-bold text-[#F5F1EA]">{lead.client}</h3>
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] ${
-                              lead.status === 'Finalizado'
-                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                                : 'border-[#FCBA25]/45 bg-[#211907] text-[#FCBA25]'
-                            }`}
-                          >
-                            {lead.status}
-                          </span>
-                        </div>
+                  {filteredLeads.map((lead) => {
+                    const isEditing = editingLead?.id === lead.id;
+                    return (
+                      <div
+                        key={lead.id}
+                        className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5"
+                      >
+                        {isEditing && editingLead ? (
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                              <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-[#FCBA25]">
+                                Editando dados do cliente
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setEditingLead(null)}
+                                className="text-xs text-[#A89F95] hover:text-white"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2.5 text-xs">
+                              <div>
+                                <label className="block text-[10px] text-[#A89F95]">Nome</label>
+                                <input
+                                  value={editingLead.client}
+                                  onChange={(e) =>
+                                    setEditingLead({ ...editingLead, client: e.target.value })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-[#2C220D] bg-black/75 px-2.5 py-1.5 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#A89F95]">Telefone</label>
+                                <input
+                                  value={editingLead.phone}
+                                  onChange={(e) =>
+                                    setEditingLead({ ...editingLead, phone: e.target.value })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-[#2C220D] bg-black/75 px-2.5 py-1.5 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#A89F95]">Modelo</label>
+                                <input
+                                  value={editingLead.vehicle}
+                                  onChange={(e) =>
+                                    setEditingLead({ ...editingLead, vehicle: e.target.value })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-[#2C220D] bg-black/75 px-2.5 py-1.5 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#A89F95]">Cor</label>
+                                <input
+                                  value={editingLead.color}
+                                  onChange={(e) =>
+                                    setEditingLead({ ...editingLead, color: e.target.value })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-[#2C220D] bg-black/75 px-2.5 py-1.5 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#A89F95]">Placa</label>
+                                <input
+                                  value={editingLead.plate}
+                                  onChange={(e) =>
+                                    setEditingLead({
+                                      ...editingLead,
+                                      plate: e.target.value.toUpperCase(),
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-[#2C220D] bg-black/75 px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-xs uppercase text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#A89F95]">
+                                  Categoria
+                                </label>
+                                <select
+                                  value={editingLead.status}
+                                  onChange={(e) =>
+                                    setEditingLead({
+                                      ...editingLead,
+                                      status: e.target.value as LeadStatus,
+                                    })
+                                  }
+                                  className="mt-1 w-full rounded-lg border border-[#2C220D] bg-black/75 px-2.5 py-1.5 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                                >
+                                  <option value="Orçamento">Orçamento</option>
+                                  <option value="Pátio">Pátio</option>
+                                  <option value="Finalizado">Finalizado</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="flex justify-end gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLeads((prev) =>
+                                    prev.map((l) => (l.id === editingLead.id ? editingLead : l))
+                                  );
+                                  setEditingLead(null);
+                                }}
+                                className="shiny-cta px-4 py-1.5 text-xs font-semibold"
+                              >
+                                <span className="shiny-cta-label">Salvar alterações</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-sm font-bold text-[#F5F1EA]">{lead.client}</h3>
+                                <span
+                                  className={`rounded-full border px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] ${
+                                    lead.status === 'Finalizado'
+                                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                                      : lead.status === 'Pátio'
+                                        ? 'border-[#FCBA25]/45 bg-[#211907] text-[#FCBA25]'
+                                        : 'border-sky-500/40 bg-sky-500/10 text-sky-300'
+                                  }`}
+                                >
+                                  {lead.status}
+                                </span>
+                              </div>
 
-                        <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
-                          <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
-                            <span className="block text-[10px] text-[#A89F95]">Modelo</span>
-                            <span className="font-medium text-[#F5F1EA]">{lead.vehicle}</span>
-                          </div>
-                          <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
-                            <span className="block text-[10px] text-[#A89F95]">Cor</span>
-                            <span className="font-medium text-[#F5F1EA]">{lead.color}</span>
-                          </div>
-                          <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
-                            <span className="block text-[10px] text-[#A89F95]">Placa</span>
-                            <span className="font-[family-name:var(--font-mono)] font-semibold text-[#FCBA25]">
-                              {lead.plate}
-                            </span>
-                          </div>
-                          <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
-                            <span className="block text-[10px] text-[#A89F95]">Telefone</span>
-                            <span className="font-[family-name:var(--font-mono)] text-[#D1C0A6]">
-                              {lead.phone}
-                            </span>
-                          </div>
-                        </div>
+                              <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                                <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
+                                  <span className="block text-[10px] text-[#A89F95]">Modelo</span>
+                                  <span className="font-medium text-[#F5F1EA]">{lead.vehicle}</span>
+                                </div>
+                                <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
+                                  <span className="block text-[10px] text-[#A89F95]">Cor</span>
+                                  <span className="font-medium text-[#F5F1EA]">{lead.color}</span>
+                                </div>
+                                <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
+                                  <span className="block text-[10px] text-[#A89F95]">Placa</span>
+                                  <span className="font-[family-name:var(--font-mono)] font-semibold text-[#FCBA25]">
+                                    {lead.plate}
+                                  </span>
+                                </div>
+                                <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
+                                  <span className="block text-[10px] text-[#A89F95]">Telefone</span>
+                                  <span className="font-[family-name:var(--font-mono)] text-[#D1C0A6]">
+                                    {lead.phone}
+                                  </span>
+                                </div>
+                              </div>
 
-                        <p className="pt-1 text-[11px] text-[#A89F95]">
-                          {lead.services.join(' + ')}
-                        </p>
+                              <p className="pt-1 text-[11px] text-[#A89F95]">
+                                {lead.services.join(' + ')}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#241D0B] pt-3">
+                              <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+                                {lead.createdAt}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  aria-label={`Editar ${lead.client}`}
+                                  onClick={() => setEditingLead({ ...lead })}
+                                  className="rounded-xl border border-[#2C220D] bg-black/60 p-2 text-[#D1C0A6] transition-colors hover:border-[#FCBA25] hover:text-[#FCBA25]"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Remover ${lead.client}`}
+                                  onClick={() =>
+                                    setLeads((prev) => prev.filter((l) => l.id !== lead.id))
+                                  }
+                                  className="rounded-xl border border-[#2C220D] bg-black/60 p-2 text-[#A89F95] transition-colors hover:border-red-500/50 hover:text-red-400"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                                <a
+                                  href={buildDirectWhatsAppUrl(lead.phone)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="shiny-cta inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold"
+                                >
+                                  <span className="shiny-cta-label inline-flex items-center gap-1.5">
+                                    <MessageCircle className="h-3.5 w-3.5" />
+                                    WhatsApp
+                                  </span>
+                                </a>
+                              </div>
+                            </div>
+                          </>
+                        )}
                       </div>
-
-                      <div className="flex items-center justify-between gap-2 border-t border-[#241D0B] pt-3">
-                        <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
-                          {lead.createdAt}
-                        </span>
-                        <a
-                          href={buildDirectWhatsAppUrl(lead.phone)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="shiny-cta inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold"
-                        >
-                          <span className="shiny-cta-label inline-flex items-center gap-1.5">
-                            <MessageCircle className="h-3.5 w-3.5" />
-                            Ir para WhatsApp
-                          </span>
-                        </a>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

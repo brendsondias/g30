@@ -82,6 +82,8 @@ export interface CustomerQuote {
   createdAt: string;
 }
 
+export type LeadStatus = 'Orçamento' | 'Pátio' | 'Finalizado';
+
 export interface CustomerLead {
   id: string;
   client: string;
@@ -90,7 +92,7 @@ export interface CustomerLead {
   color: string;
   plate: string;
   services: string[];
-  status: 'Aceito' | 'Finalizado';
+  status: LeadStatus;
   createdAt: string;
 }
 
@@ -804,8 +806,8 @@ export async function addCustomerQuoteAsync(
   return addCustomerQuote(quote);
 }
 
-export async function fetchTrackingOrderByPlate(plate: string): Promise<TrackingOrder | null> {
-  const clean = plate.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+export async function fetchTrackingOrderByPlate(plateOrCode: string): Promise<TrackingOrder | null> {
+  const clean = plateOrCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!clean) return null;
   try {
     const res = await fetch(`/api/track?plate=${encodeURIComponent(clean)}`);
@@ -818,7 +820,11 @@ export async function fetchTrackingOrderByPlate(plate: string): Promise<Tracking
   }
   const all = getAllTrackingOrders();
   return (
-    all.find((o) => o.plate.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') === clean) || null
+    all.find(
+      (o) =>
+        o.plate.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') === clean ||
+        o.os.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') === clean
+    ) || null
   );
 }
 

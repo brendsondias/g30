@@ -59,7 +59,8 @@ export const AcompanharPage: React.FC = () => {
             Acompanhar serviço no box.
           </h1>
           <p className="max-w-2xl text-sm text-[#A89F95] sm:text-base">
-            Digite a placa do seu veículo para consultar o andamento do serviço em tempo real.
+            Digite a placa do seu veículo ou o código do atendimento (ex.: J85-106 ou ORC-02) para
+            consultar o andamento em tempo real.
           </p>
         </Reveal>
 
@@ -74,7 +75,7 @@ export const AcompanharPage: React.FC = () => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Digite a placa do veículo (ex.: ABC-1D23 ou ABC1D23)"
+              placeholder="Digite a placa ou código (ex.: GYN-4B21 ou J85-106)"
               className="w-full rounded-xl border border-[#2C220D] bg-black/75 py-3 pl-10 pr-4 font-[family-name:var(--font-mono)] text-xs uppercase text-[#F5F1EA] placeholder:normal-case placeholder:text-[#A89F95]/60 focus:border-[#FCBA25] focus:outline-none sm:text-sm"
             />
           </div>
@@ -84,7 +85,7 @@ export const AcompanharPage: React.FC = () => {
             className="shiny-cta shrink-0 px-6 py-3 text-xs font-semibold sm:text-sm disabled:opacity-60"
           >
             <span className="shiny-cta-label">
-              {searching ? 'Consultando...' : 'Consultar pela placa'}
+              {searching ? 'Consultando...' : 'Consultar'}
             </span>
           </button>
         </form>
@@ -92,20 +93,21 @@ export const AcompanharPage: React.FC = () => {
         {notFound ? (
           <div className="mt-8 rounded-2xl border border-[#3A2B0A] bg-[#0D0B07] p-8 text-center">
             <p className="text-sm font-semibold text-[#F5F1EA]">
-              Nenhum serviço encontrado para esta placa.
+              Nenhum serviço encontrado para esta placa ou código.
             </p>
             <p className="mt-1 text-xs text-[#A89F95]">
-              Confira as letras e números da placa digitada ou fale com nossa equipe no WhatsApp.
+              Confira as letras e números digitados ou fale com nossa equipe no WhatsApp.
             </p>
           </div>
         ) : !activeOrder ? (
           <div className="mt-8 rounded-2xl border border-[#2C220D] bg-[#0D0B07]/85 p-8 text-center">
             <p className="text-sm font-semibold text-[#F5F1EA]">
-              Consulta exclusiva por placa
+              Consulta exclusiva por placa ou código
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-[#A89F95]">
               Por privacidade, não exibimos a lista de veículos no pátio. Digite a placa do seu
-              carro acima para visualizar apenas o andamento do seu atendimento.
+              carro ou o código da OS/orçamento acima para visualizar apenas o andamento do seu
+              atendimento.
             </p>
           </div>
         ) : (

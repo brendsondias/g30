@@ -387,12 +387,55 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/track' && req.method === 'GET') {
-      const plateParam = normalizePlate(url.searchParams.get('plate'));
-      if (!plateParam) {
-        return sendJson(res, 400, { error: 'Placa não informada' });
+      const queryParam = normalizePlate(url.searchParams.get('plate'));
+      if (!queryParam) {
+        return sendJson(res, 400, { error: 'Placa ou código não informado' });
       }
       const db = readDb();
-      const order = db.orders.find((o) => normalizePlate(o.plate) === plateParam) || null;
+      let order =
+        db.orders.find(
+          (o) => normalizePlate(o.plate) === queryParam || normalizePlate(o.os) === queryParam
+        ) || null;
+      if (!order) {
+        const pre = (db.preBookings || []).find(
+          (p) => normalizePlate(p.plate) === queryParam || normalizePlate(p.id) === queryParam
+        );
+        if (pre) {
+          order = {
+            os: pre.id,
+            plate: pre.plate,
+            vehicle: pre.vehicle,
+            client: pre.client,
+            phone: pre.phone,
+            size: pre.size,
+            stage: 'Agendado',
+            services: pre.services,
+            value: pre.estimatedValue,
+            intakeDate: `${pre.preferredDate} às ${pre.preferredTime}`,
+            estimatedDelivery: 'Confirmar na entrada',
+          };
+        }
+      }
+      if (!order) {
+        const quote = (db.quotes || []).find(
+          (q) => normalizePlate(q.plate) === queryParam || normalizePlate(q.id) === queryParam
+        );
+        if (quote) {
+          order = {
+            os: quote.id,
+            plate: quote.plate,
+            vehicle: quote.vehicle,
+            client: quote.client,
+            phone: quote.phone,
+            size: quote.size,
+            stage: 'Agendado',
+            services: quote.services,
+            value: quote.estimatedValue,
+            intakeDate: `${quote.preferredDate} às ${quote.preferredTime}`,
+            estimatedDelivery: 'Aguardando aprovação do orçamento',
+          };
+        }
+      }
       return sendJson(res, 200, { order });
     }
 
@@ -463,6 +506,31 @@ const server = http.createServer(async (req, res) => {
         createdAt: `Hoje · ${timeStr}`,
       };
       db.quotes = [created, ...db.quotes];
+      const leads = Array.isArray(db.leads) ? db.leads : [];
+      const normPlate = String(created.plate || '').trim().toUpperCase();
+      const normPhone = String(created.phone || '').replace(/\D/g, '');
+      const existingLeadIdx = leads.findIndex(
+        (l) =>
+          String(l.plate || '').trim().toUpperCase() === normPlate &&
+          String(l.phone || '').replace(/\D/g, '') === normPhone
+      );
+      const leadEntry = {
+        id: existingLeadIdx >= 0 ? leads[existingLeadIdx].id : `LEAD-${Date.now()}`,
+        client: created.client,
+        phone: created.phone,
+        vehicle: created.vehicle,
+        color: created.color || 'Não informada',
+        plate: normPlate,
+        services: created.services || [],
+        status: existingLeadIdx >= 0 ? leads[existingLeadIdx].status : 'Orçamento',
+        createdAt: existingLeadIdx >= 0 ? leads[existingLeadIdx].createdAt : new Date().toISOString().slice(0, 10),
+      };
+      if (existingLeadIdx >= 0) {
+        leads[existingLeadIdx] = leadEntry;
+      } else {
+        leads.unshift(leadEntry);
+      }
+      db.leads = leads;
       writeDb(db);
       return sendJson(res, 201, { quote: created });
     }
