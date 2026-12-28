@@ -181,6 +181,8 @@ const DEFAULT_DB = {
       createdAt: 'Hoje · 15:40',
     },
   ],
+  leads: [],
+  reviews: [],
   siteContent: null,
 };
 
@@ -266,6 +268,8 @@ function sanitizeState(db) {
     orders: db.orders || [],
     preBookings: db.preBookings || [],
     quotes: db.quotes || [],
+    leads: db.leads || [],
+    reviews: db.reviews || [],
     prices: db.prices || {},
     attendants: (db.attendants || []).map(({ password: _pw, ...rest }) => rest),
     ownerProfile: db.ownerAccount
@@ -391,6 +395,24 @@ export default async function handler(req, res) {
       const db = await readDb();
       if (Array.isArray(payload.quotes)) {
         db.quotes = payload.quotes;
+        await writeDb(db);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (pathname === '/api/leads' && req.method === 'PUT') {
+      const db = await readDb();
+      if (Array.isArray(payload.leads)) {
+        db.leads = payload.leads;
+        await writeDb(db);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (pathname === '/api/reviews' && req.method === 'PUT') {
+      const db = await readDb();
+      if (Array.isArray(payload.reviews)) {
+        db.reviews = payload.reviews;
         await writeDb(db);
       }
       return res.status(200).json({ ok: true });

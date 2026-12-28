@@ -28,6 +28,7 @@ export interface CrmOrder {
   os: string;
   plate: string;
   vehicle: string;
+  color?: string;
   client: string;
   phone: string;
   size: string;
@@ -41,6 +42,7 @@ export interface CrmOrder {
   attendantId?: string;
   attendantName?: string;
   createdDate?: string; // YYYY-MM-DD
+  isReviewRequest?: boolean;
 }
 
 export interface PreBooking {
@@ -48,6 +50,7 @@ export interface PreBooking {
   client: string;
   phone: string;
   vehicle: string;
+  color?: string;
   plate: string;
   size: string;
   services: string[];
@@ -58,6 +61,7 @@ export interface PreBooking {
   notes?: string;
   attendantId?: string;
   attendantName?: string;
+  isReviewRequest?: boolean;
 }
 
 export interface CustomerQuote {
@@ -65,6 +69,7 @@ export interface CustomerQuote {
   client: string;
   phone: string;
   vehicle: string;
+  color?: string;
   plate: string;
   size: string;
   services: string[];
@@ -72,8 +77,34 @@ export interface CustomerQuote {
   preferredTime: string;
   estimatedValue: number;
   levaTraz: boolean;
+  isReviewRequest?: boolean;
   notes?: string;
   createdAt: string;
+}
+
+export interface CustomerLead {
+  id: string;
+  client: string;
+  phone: string;
+  vehicle: string;
+  color: string;
+  plate: string;
+  services: string[];
+  status: 'Aceito' | 'Finalizado';
+  createdAt: string;
+}
+
+export interface ReviewEntry {
+  id: string;
+  os: string;
+  client: string;
+  phone: string;
+  vehicle: string;
+  color?: string;
+  plate: string;
+  services: string[];
+  value: number;
+  startedAt: number; // epoch ms when moved to Revisões
 }
 
 export const STAGES: KanbanStage[] = [
@@ -401,6 +432,63 @@ export function savePreBookings(list: PreBooking[], sync = true): void {
   }
 }
 
+const LEADS_STORAGE_KEY = 'junin85_leads_v1';
+const REVIEWS_STORAGE_KEY = 'junin85_reviews_v1';
+
+export function loadCustomerLeads(): CustomerLead[] {
+  try {
+    const raw = localStorage.getItem(LEADS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function saveCustomerLeads(leads: CustomerLead[], sync = true): void {
+  try {
+    localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(leads));
+  } catch {
+    // ignore
+  }
+  if (sync) {
+    fetch('/api/leads', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ leads }),
+    }).catch(() => {});
+  }
+}
+
+export function loadReviewEntries(): ReviewEntry[] {
+  try {
+    const raw = localStorage.getItem(REVIEWS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function saveReviewEntries(reviews: ReviewEntry[], sync = true): void {
+  try {
+    localStorage.setItem(REVIEWS_STORAGE_KEY, JSON.stringify(reviews));
+  } catch {
+    // ignore
+  }
+  if (sync) {
+    fetch('/api/reviews', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reviews }),
+    }).catch(() => {});
+  }
+}
+
 export function loadCustomerQuotes(): CustomerQuote[] {
   try {
     const raw = localStorage.getItem(QUOTES_STORAGE_KEY);
@@ -553,6 +641,8 @@ export async function hydrateStoreFromServer(): Promise<{
   orders: CrmOrder[];
   preBookings: PreBooking[];
   quotes: CustomerQuote[];
+  leads: CustomerLead[];
+  reviews: ReviewEntry[];
   prices: Record<string, number>;
   attendants: AttendantAccount[];
   ownerProfile: OwnerProfile | null;
@@ -564,6 +654,8 @@ export async function hydrateStoreFromServer(): Promise<{
     if (Array.isArray(data.orders)) saveCrmOrders(data.orders, false);
     if (Array.isArray(data.preBookings)) savePreBookings(data.preBookings, false);
     if (Array.isArray(data.quotes)) saveCustomerQuotes(data.quotes, false);
+    if (Array.isArray(data.leads)) saveCustomerLeads(data.leads, false);
+    if (Array.isArray(data.reviews)) saveReviewEntries(data.reviews, false);
     if (data.prices) saveServicePrices(data.prices, false);
     if (Array.isArray(data.attendants)) saveAttendants(data.attendants);
     if (data.ownerProfile) saveOwnerProfile(data.ownerProfile);

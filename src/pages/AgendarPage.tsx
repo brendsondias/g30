@@ -61,11 +61,13 @@ export const AgendarPage: React.FC<AgendarPageProps> = ({ preselectedServiceId }
   const [selectedTime, setSelectedTime] = useState<string>('09:30');
 
   const [carModel, setCarModel] = useState('');
+  const [carColor, setCarColor] = useState('');
   const [plate, setPlate] = useState('');
   const [clientName, setClientName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [notes, setNotes] = useState('');
   const [levaTraz, setLevaTraz] = useState(false);
+  const [isReviewRequest, setIsReviewRequest] = useState(false);
   const [submittedQuoteId, setSubmittedQuoteId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -131,7 +133,7 @@ export const AgendarPage: React.FC<AgendarPageProps> = ({ preselectedServiceId }
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!carModel.trim() || !plate.trim() || !clientName.trim() || !whatsapp.trim()) {
-      setErrorMsg('Preencha os campos obrigatórios: Modelo e cor, Placa, Nome completo e WhatsApp.');
+      setErrorMsg('Preencha os campos obrigatórios: Modelo, Placa, Nome completo e WhatsApp.');
       return;
     }
     const sizeLabel = VEHICLE_SIZES.find((v) => v.id === vehicleSize)?.label || vehicleSize;
@@ -139,6 +141,7 @@ export const AgendarPage: React.FC<AgendarPageProps> = ({ preselectedServiceId }
       client: clientName.trim(),
       phone: whatsapp.trim(),
       vehicle: carModel.trim(),
+      color: carColor.trim() || undefined,
       plate: plate.trim().toUpperCase(),
       size: sizeLabel,
       services:
@@ -149,6 +152,7 @@ export const AgendarPage: React.FC<AgendarPageProps> = ({ preselectedServiceId }
       preferredTime: selectedTime,
       estimatedValue: estimatedTotal,
       levaTraz,
+      isReviewRequest,
       notes: notes.trim() || undefined,
     });
     setErrorMsg('');
@@ -373,14 +377,26 @@ export const AgendarPage: React.FC<AgendarPageProps> = ({ preselectedServiceId }
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-medium text-[#D1C0A6]">
-                      Modelo e cor *
+                      Modelo do veículo *
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Ex.: BMW 320i Cinza"
+                      placeholder="Ex.: BMW 320i"
                       value={carModel}
                       onChange={(e) => setCarModel(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-[#33270B] bg-black/70 px-3.5 py-2.5 text-sm text-[#F5F1EA] placeholder:text-[#A89F95]/50 focus:border-[#FCBA25] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#D1C0A6]">
+                      Cor do veículo
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex.: Cinza, Preto, Branco"
+                      value={carColor}
+                      onChange={(e) => setCarColor(e.target.value)}
                       className="mt-1.5 w-full rounded-xl border border-[#33270B] bg-black/70 px-3.5 py-2.5 text-sm text-[#F5F1EA] placeholder:text-[#A89F95]/50 focus:border-[#FCBA25] focus:outline-none"
                     />
                   </div>
@@ -409,12 +425,12 @@ export const AgendarPage: React.FC<AgendarPageProps> = ({ preselectedServiceId }
                       className="mt-1.5 w-full rounded-xl border border-[#33270B] bg-black/70 px-3.5 py-2.5 text-sm text-[#F5F1EA] placeholder:text-[#A89F95]/50 focus:border-[#FCBA25] focus:outline-none"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-medium text-[#D1C0A6]">WhatsApp *</label>
                     <input
                       type="tel"
                       required
-                      placeholder="(61) 99999-0000"
+                      placeholder="(62) 99999-0000"
                       value={whatsapp}
                       onChange={(e) => setWhatsapp(e.target.value)}
                       className="mt-1.5 w-full rounded-xl border border-[#33270B] bg-black/70 px-3.5 py-2.5 text-sm text-[#F5F1EA] placeholder:text-[#A89F95]/50 focus:border-[#FCBA25] focus:outline-none"
@@ -422,17 +438,32 @@ export const AgendarPage: React.FC<AgendarPageProps> = ({ preselectedServiceId }
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 pt-1">
-                  <input
-                    id="leva-traz-check"
-                    type="checkbox"
-                    checked={levaTraz}
-                    onChange={(e) => setLevaTraz(e.target.checked)}
-                    className="h-4 w-4 accent-[#FCBA25]"
-                  />
-                  <label htmlFor="leva-traz-check" className="text-xs text-[#D1C0A6]">
-                    Quero solicitar serviço de <strong>Leva e Traz</strong> em Goiânia
-                  </label>
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      id="leva-traz-check"
+                      type="checkbox"
+                      checked={levaTraz}
+                      onChange={(e) => setLevaTraz(e.target.checked)}
+                      className="h-4 w-4 accent-[#FCBA25]"
+                    />
+                    <label htmlFor="leva-traz-check" className="text-xs text-[#D1C0A6]">
+                      Quero solicitar serviço de <strong>Leva e Traz</strong> em Goiânia
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      id="review-request-check"
+                      type="checkbox"
+                      checked={isReviewRequest}
+                      onChange={(e) => setIsReviewRequest(e.target.checked)}
+                      className="h-4 w-4 accent-[#FCBA25]"
+                    />
+                    <label htmlFor="review-request-check" className="text-xs text-[#D1C0A6]">
+                      Incluir <strong>Pedido de Revisão</strong> (acompanhamento pós-serviço após finalização)
+                    </label>
+                  </div>
                 </div>
 
                 <div>

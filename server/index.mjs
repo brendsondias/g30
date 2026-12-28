@@ -284,6 +284,8 @@ function sanitizeState(db) {
     orders: db.orders || [],
     preBookings: db.preBookings || [],
     quotes: db.quotes || [],
+    leads: db.leads || [],
+    reviews: db.reviews || [],
     prices: db.prices || {},
     attendants: (db.attendants || []).map(({ password: _pw, ...rest }) => rest),
     ownerProfile: db.ownerAccount
@@ -418,6 +420,26 @@ const server = http.createServer(async (req, res) => {
       const db = readDb();
       if (Array.isArray(payload.quotes)) {
         db.quotes = payload.quotes;
+        writeDb(db);
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === '/api/leads' && req.method === 'PUT') {
+      const payload = await readBody(req);
+      const db = readDb();
+      if (Array.isArray(payload.leads)) {
+        db.leads = payload.leads;
+        writeDb(db);
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === '/api/reviews' && req.method === 'PUT') {
+      const payload = await readBody(req);
+      const db = readDb();
+      if (Array.isArray(payload.reviews)) {
+        db.reviews = payload.reviews;
         writeDb(db);
       }
       return sendJson(res, 200, { ok: true });

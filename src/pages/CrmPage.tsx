@@ -43,15 +43,19 @@ import {
   loadAttendants,
   loadCrmOrders,
   loadCrmSession,
+  loadCustomerLeads,
   loadCustomerQuotes,
   loadOwnerProfile,
   loadPreBookings,
+  loadReviewEntries,
   loadServicePrices,
   loginCrmUser,
   saveCrmOrders,
   saveCrmSession,
+  saveCustomerLeads,
   saveCustomerQuotes,
   savePreBookings,
+  saveReviewEntries,
   saveServicePrices,
   STAGES,
   todayIsoDate,
@@ -60,10 +64,12 @@ import {
   type AttendantAccount,
   type CrmOrder,
   type CrmSessionUser,
+  type CustomerLead,
   type CustomerQuote,
   type KanbanStage,
   type OwnerProfile,
   type PreBooking,
+  type ReviewEntry,
 } from '../data/ordersStore';
 import type { AppRoute } from '../components/Header';
 import { BorderBeam } from '../components/BorderBeam';
@@ -82,39 +88,36 @@ type CrmTab =
   | 'clientes'
   | 'revisoes'
   | 'atendentes'
-  | 'atendimentos'
+  | 'dados-clientes'
   | 'precos'
   | 'edicao'
   | 'financeiro'
   | 'conta';
 
-const MONTH_OPTIONS = [
-  { num: 1, label: 'Jan' },
-  { num: 2, label: 'Fev' },
-  { num: 3, label: 'Mar' },
-  { num: 4, label: 'Abr' },
-  { num: 5, label: 'Mai' },
-  { num: 6, label: 'Jun' },
-  { num: 7, label: 'Jul' },
-  { num: 8, label: 'Ago' },
-  { num: 9, label: 'Set' },
-  { num: 10, label: 'Out' },
-  { num: 11, label: 'Nov' },
-  { num: 12, label: 'Dez' },
-];
+function buildDirectWhatsAppUrl(phone: string, text?: string): string {
+  const rawDigits = String(phone || '').replace(/\D/g, '');
+  const digits =
+    rawDigits.length > 0 && !rawDigits.startsWith('55') && rawDigits.length <= 11
+      ? `55${rawDigits}`
+      : rawDigits;
+  const base = `https://api.whatsapp.com/send/?phone=${digits}`;
+  return text ? `${base}&text=${encodeURIComponent(text)}` : base;
+}
 
-const REACTIVATION_LIST = [
-  {
-    id: 'REV-01',
-    client: 'Henrique Alves',
-    vehicle: 'BMW X1 Branca',
-    plate: 'GYN-3F90',
-    lastService: 'Combo Vitrificação Automotiva (3 anos)',
-    daysAgo: 184,
-    phone: '(62) 99311-0909',
-  },
-];
-
+function formatElapsed(startedAt: number, nowMs: number): string {
+  const totalSeconds = Math.max(0, Math.floor((nowMs - startedAt) / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (days > 0) {
+    return `${days}d ${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m`;
+  }
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
+  }
+  return `${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
+}
 function formatBRL(val: number): string {
   return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 }
@@ -141,6 +144,8 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   const [orders, setOrders] = useState<CrmOrder[]>(() => loadCrmOrders());
   const [preBookings, setPreBookings] = useState<PreBooking[]>(() => loadPreBookings());
   const [quotes, setQuotes] = useState<CustomerQuote[]>(() => loadCustomerQuotes());
+  const [leads, setLeads] = useState<CustomerLead[]>(() => loadCustomerLeads());
+  const [reviews, setReviews] = useState<ReviewEntry[]>(() => loadReviewEntries());
   const [servicePrices, setServicePrices] = useState<Record<string, number>>(() =>
     loadServicePrices()
   );
@@ -148,6 +153,8 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
 
   const [pricesSavedToast, setPricesSavedToast] = useState(false);
   const [search, setSearch] = useState('');
+  const [leadSearch, setLeadSearch] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [draggedOs, setDraggedOs] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<KanbanStage | null>(null);
 
@@ -158,10 +165,12 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   const [newClient, setNewClient] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newVehicle, setNewVehicle] = useState('');
+  const [newColor, setNewColor] = useState('');
   const [newPlate, setNewPlate] = useState('');
   const [newSize, setNewSize] = useState('SUV');
   const [newServices, setNewServices] = useState<string[]>([SERVICES[0].name]);
   const [customServiceInput, setCustomServiceInput] = useState('');
+  const [newReviewRequest, setNewReviewRequest] = useState(false);
   const [newValue, setNewValue] = useState(() =>
     String(DEFAULT_SERVICE_PRICES[SERVICES[0].id] ?? 2500)
   );
@@ -171,13 +180,6 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   const [newAttEmail, setNewAttEmail] = useState('');
   const [newAttPassword, setNewAttPassword] = useState('');
   const [attError, setAttError] = useState('');
-
-  // Atendimentos report filters (Owner only)
-  const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth() + 1;
-  const [filterYear, setFilterYear] = useState<number>(currentYear);
-  const [selectedMonths, setSelectedMonths] = useState<number[]>([currentMonth]);
-  const [filterAttendantId, setFilterAttendantId] = useState<string>('all');
 
   const serverHydratedRef = useRef(false);
 
@@ -189,6 +191,8 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
         if (Array.isArray(data.orders)) setOrders(data.orders);
         if (Array.isArray(data.preBookings)) setPreBookings(data.preBookings);
         if (Array.isArray(data.quotes)) setQuotes(data.quotes);
+        if (Array.isArray(data.leads)) setLeads(data.leads);
+        if (Array.isArray(data.reviews)) setReviews(data.reviews);
         if (data.prices) setServicePrices(data.prices);
         if (Array.isArray(data.attendants)) setAttendants(data.attendants);
         if (data.ownerProfile) {
@@ -205,6 +209,12 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'revisoes') return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [activeTab]);
 
   useEffect(() => {
     saveCrmSession(sessionUser);
@@ -227,6 +237,16 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     if (!serverHydratedRef.current) return;
+    saveCustomerLeads(leads);
+  }, [leads]);
+
+  useEffect(() => {
+    if (!serverHydratedRef.current) return;
+    saveReviewEntries(reviews);
+  }, [reviews]);
+
+  useEffect(() => {
+    if (!serverHydratedRef.current) return;
     saveServicePrices(servicePrices);
   }, [servicePrices]);
 
@@ -235,7 +255,6 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     if (
       sessionUser?.role === 'attendant' &&
       (activeTab === 'atendentes' ||
-        activeTab === 'atendimentos' ||
         activeTab === 'precos' ||
         activeTab === 'edicao' ||
         activeTab === 'financeiro' ||
@@ -291,109 +310,82 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     [orders]
   );
 
-  // Available years for Atendimentos filter
-  const availableYears = useMemo(() => {
-    const yrs = new Set<number>([currentYear, currentYear - 1]);
-    orders.forEach((o) => {
-      if (o.createdDate) {
-        const y = Number(o.createdDate.slice(0, 4));
-        if (Number.isFinite(y) && y > 2000) yrs.add(y);
+  const filteredLeads = useMemo(() => {
+    const q = leadSearch.trim().toLowerCase();
+    if (!q) return leads;
+    return leads.filter(
+      (item) =>
+        item.client.toLowerCase().includes(q) ||
+        item.vehicle.toLowerCase().includes(q) ||
+        item.color.toLowerCase().includes(q) ||
+        item.plate.toLowerCase().includes(q) ||
+        item.phone.toLowerCase().includes(q)
+    );
+  }, [leads, leadSearch]);
+
+  const upsertLead = (entry: {
+    client: string;
+    phone: string;
+    vehicle: string;
+    color?: string;
+    plate: string;
+    services: string[];
+    status: 'Aceito' | 'Finalizado';
+  }) => {
+    const normPlate = entry.plate.trim().toUpperCase();
+    const normPhone = entry.phone.replace(/\D/g, '');
+    setLeads((prev) => {
+      const existingIdx = prev.findIndex(
+        (l) =>
+          l.plate.trim().toUpperCase() === normPlate &&
+          l.phone.replace(/\D/g, '') === normPhone
+      );
+      if (existingIdx >= 0) {
+        const next = [...prev];
+        next[existingIdx] = {
+          ...next[existingIdx],
+          client: entry.client,
+          vehicle: entry.vehicle,
+          color: entry.color?.trim() || next[existingIdx].color || 'Não informada',
+          services: entry.services,
+          status: entry.status,
+        };
+        return next;
       }
-    });
-    return Array.from(yrs).sort((a, b) => b - a);
-  }, [orders, currentYear]);
-
-  // Orders filtered by Year + Selected Months for Atendimentos report
-  const periodOrders = useMemo(() => {
-    return orders.filter((o) => {
-      const iso = o.createdDate || todayIsoDate();
-      const y = Number(iso.slice(0, 4));
-      const m = Number(iso.slice(5, 7));
-      if (y !== filterYear) return false;
-      if (selectedMonths.length > 0 && !selectedMonths.includes(m)) return false;
-      return true;
-    });
-  }, [orders, filterYear, selectedMonths]);
-
-  // Attendant performance aggregation
-  const attendantReports = useMemo(() => {
-    const list =
-      filterAttendantId === 'all'
-        ? attendants
-        : attendants.filter((a) => a.id === filterAttendantId);
-
-    const reports = list.map((att) => {
-      const attOrders = periodOrders.filter(
-        (o) =>
-          o.attendantId === att.id ||
-          (!o.attendantId && o.attendantName === att.name)
-      );
-      const totalValue = attOrders.reduce((sum, o) => sum + o.value, 0);
-
-      // Group by service type
-      const serviceBreakdownMap = new Map<string, { count: number; totalValue: number }>();
-      attOrders.forEach((o) => {
-        const perServiceShare =
-          o.services.length > 0 ? Math.round(o.value / o.services.length) : o.value;
-        o.services.forEach((srvName) => {
-          const prev = serviceBreakdownMap.get(srvName) || { count: 0, totalValue: 0 };
-          serviceBreakdownMap.set(srvName, {
-            count: prev.count + 1,
-            totalValue: prev.totalValue + perServiceShare,
-          });
-        });
-      });
-
-      const serviceBreakdown = Array.from(serviceBreakdownMap.entries()).map(
-        ([name, stats]) => ({
-          name,
-          count: stats.count,
-          totalValue: stats.totalValue,
-        })
-      );
-
-      return {
-        attendant: att,
-        orders: attOrders,
-        totalValue,
-        serviceBreakdown,
+      const created: CustomerLead = {
+        id: `LEAD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        client: entry.client,
+        phone: entry.phone,
+        vehicle: entry.vehicle,
+        color: entry.color?.trim() || 'Não informada',
+        plate: normPlate,
+        services: entry.services,
+        status: entry.status,
+        createdAt: todayIsoDate(),
       };
+      return [created, ...prev];
     });
+  };
 
-    // Also include Owner-created orders if filterAttendantId === 'all' and any exist
-    if (filterAttendantId === 'all' && ownerProfile) {
-      const ownerOrders = periodOrders.filter((o) => o.attendantId === ownerProfile.id);
-      if (ownerOrders.length > 0) {
-        const ownerTotal = ownerOrders.reduce((sum, o) => sum + o.value, 0);
-        const ownerMap = new Map<string, { count: number; totalValue: number }>();
-        ownerOrders.forEach((o) => {
-          const share = o.services.length > 0 ? Math.round(o.value / o.services.length) : o.value;
-          o.services.forEach((srvName) => {
-            const prev = ownerMap.get(srvName) || { count: 0, totalValue: 0 };
-            ownerMap.set(srvName, { count: prev.count + 1, totalValue: prev.totalValue + share });
-          });
-        });
-        reports.push({
-          attendant: {
-            id: ownerProfile.id,
-            name: ownerProfile.name,
-            email: ownerProfile.email,
-            active: true,
-            createdAt: '-',
-          },
-          orders: ownerOrders,
-          totalValue: ownerTotal,
-          serviceBreakdown: Array.from(ownerMap.entries()).map(([name, s]) => ({
-            name,
-            count: s.count,
-            totalValue: s.totalValue,
-          })),
-        });
-      }
-    }
-
-    return reports;
-  }, [attendants, periodOrders, filterAttendantId, ownerProfile]);
+  const ensureReviewFromOrder = (order: CrmOrder) => {
+    if (!order.isReviewRequest) return;
+    setReviews((prev) => {
+      if (prev.some((r) => r.os === order.os)) return prev;
+      const entry: ReviewEntry = {
+        id: `REV-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        os: order.os,
+        client: order.client,
+        phone: order.phone,
+        vehicle: order.vehicle,
+        color: order.color,
+        plate: order.plate,
+        services: order.services,
+        value: order.value,
+        startedAt: Date.now(),
+      };
+      return [entry, ...prev];
+    });
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -410,6 +402,8 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
         setOrders(fresh.orders);
         setPreBookings(fresh.preBookings);
         setQuotes(fresh.quotes);
+        if (Array.isArray(fresh.leads)) setLeads(fresh.leads);
+        if (Array.isArray(fresh.reviews)) setReviews(fresh.reviews);
         setServicePrices(fresh.prices);
         setAttendants(fresh.attendants);
         if (fresh.ownerProfile) {
@@ -431,20 +425,48 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   };
 
   const moveOrderToStage = (osCode: string, nextStage: KanbanStage) => {
+    const targetOrder = orders.find((o) => o.os === osCode);
     setOrders((prev) =>
       prev.map((o) =>
         o.os === osCode
           ? {
               ...o,
               stage: nextStage,
-              attendantId: o.attendantId || sessionUser?.id,
-              attendantName: o.attendantName || sessionUser?.name,
             }
           : o
       )
     );
     if (selectedOrder?.os === osCode) {
       setSelectedOrder((prev) => (prev ? { ...prev, stage: nextStage } : null));
+    }
+    if (nextStage === 'Pronto' && targetOrder) {
+      upsertLead({
+        client: targetOrder.client,
+        phone: targetOrder.phone,
+        vehicle: targetOrder.vehicle,
+        color: targetOrder.color,
+        plate: targetOrder.plate,
+        services: targetOrder.services,
+        status: 'Finalizado',
+      });
+      ensureReviewFromOrder(targetOrder);
+    }
+  };
+
+  const handleRemoveFromPatio = (order: CrmOrder) => {
+    upsertLead({
+      client: order.client,
+      phone: order.phone,
+      vehicle: order.vehicle,
+      color: order.color,
+      plate: order.plate,
+      services: order.services,
+      status: 'Finalizado',
+    });
+    ensureReviewFromOrder(order);
+    setOrders((prev) => prev.filter((o) => o.os !== order.os));
+    if (selectedOrder?.os === order.os) {
+      setSelectedOrder(null);
     }
   };
 
@@ -491,6 +513,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       os: `J85-${maxNum + 1}`,
       plate: (newPlate.trim() || 'GOI-0A00').toUpperCase(),
       vehicle: newVehicle.trim(),
+      color: newColor.trim() || undefined,
       client: newClient.trim(),
       phone: newPhone.trim() || '(62) 99999-0000',
       size: newSize,
@@ -501,18 +524,67 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       intakeDate: 'Hoje · Recém-cadastrada',
       estimatedDelivery: 'A definir na vistoria',
       notes: 'OS criada pelo Painel do Pátio G30 Estética Automotiva.',
-      attendantId: sessionUser?.id,
-      attendantName: sessionUser?.name,
       createdDate: todayIsoDate(),
+      isReviewRequest: newReviewRequest,
     };
     setOrders((prev) => [created, ...prev]);
+    upsertLead({
+      client: created.client,
+      phone: created.phone,
+      vehicle: created.vehicle,
+      color: created.color,
+      plate: created.plate,
+      services: created.services,
+      status: 'Aceito',
+    });
     setNewClient('');
     setNewPhone('');
     setNewVehicle('');
+    setNewColor('');
     setNewPlate('');
     setNewServices([SERVICES[0].name]);
     setCustomServiceInput('');
+    setNewReviewRequest(false);
     setNewOsOpen(false);
+    setActiveTab('patio');
+  };
+
+  const handleApproveQuoteToPatio = (quote: CustomerQuote) => {
+    const maxNum = orders.reduce((max, o) => {
+      const m = Number(o.os.split('-')[1]);
+      return Number.isFinite(m) && m > max ? m : max;
+    }, 104);
+    const created: CrmOrder = {
+      os: `J85-${maxNum + 1}`,
+      plate: quote.plate,
+      vehicle: quote.vehicle,
+      color: quote.color,
+      client: quote.client,
+      phone: quote.phone,
+      size: quote.size,
+      stage: 'Agendado',
+      services: quote.services,
+      value: quote.estimatedValue,
+      photosCount: 0,
+      intakeDate: `${quote.preferredDate} às ${quote.preferredTime}`,
+      estimatedDelivery: 'Confirmar na entrada',
+      notes:
+        quote.notes ||
+        (quote.levaTraz ? 'Solicitado Leva e Traz em Goiânia.' : 'Entrega presencial na Setor Bueno.'),
+      createdDate: todayIsoDate(),
+      isReviewRequest: quote.isReviewRequest,
+    };
+    setOrders((prev) => [created, ...prev]);
+    upsertLead({
+      client: quote.client,
+      phone: quote.phone,
+      vehicle: quote.vehicle,
+      color: quote.color,
+      plate: quote.plate,
+      services: quote.services,
+      status: 'Aceito',
+    });
+    setQuotes((prev) => prev.filter((q) => q.id !== quote.id));
     setActiveTab('patio');
   };
 
@@ -526,6 +598,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       client: quote.client,
       phone: quote.phone,
       vehicle: quote.vehicle,
+      color: quote.color,
       plate: quote.plate,
       size: quote.size,
       services: quote.services,
@@ -534,10 +607,18 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       estimatedValue: quote.estimatedValue,
       levaTraz: quote.levaTraz,
       notes: quote.notes,
-      attendantId: sessionUser?.id,
-      attendantName: sessionUser?.name,
+      isReviewRequest: quote.isReviewRequest,
     };
     setPreBookings((prev) => [createdPre, ...prev]);
+    upsertLead({
+      client: quote.client,
+      phone: quote.phone,
+      vehicle: quote.vehicle,
+      color: quote.color,
+      plate: quote.plate,
+      services: quote.services,
+      status: 'Aceito',
+    });
     setQuotes((prev) => prev.filter((q) => q.id !== quote.id));
     setActiveTab('pre-agendados');
   };
@@ -561,6 +642,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       os: `J85-${maxNum + 1}`,
       plate: pre.plate,
       vehicle: pre.vehicle,
+      color: pre.color,
       client: pre.client,
       phone: pre.phone,
       size: pre.size,
@@ -573,11 +655,19 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       notes:
         pre.notes ||
         (pre.levaTraz ? 'Solicitado Leva e Traz em Goiânia.' : 'Entrega presencial na Setor Bueno.'),
-      attendantId: sessionUser?.id || pre.attendantId,
-      attendantName: sessionUser?.name || pre.attendantName,
       createdDate: todayIsoDate(),
+      isReviewRequest: pre.isReviewRequest,
     };
     setOrders((prev) => [created, ...prev]);
+    upsertLead({
+      client: pre.client,
+      phone: pre.phone,
+      vehicle: pre.vehicle,
+      color: pre.color,
+      plate: pre.plate,
+      services: pre.services,
+      status: 'Aceito',
+    });
     setPreBookings((prev) => prev.filter((p) => p.id !== pre.id));
     setActiveTab('patio');
   };
@@ -660,14 +750,6 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     setOwnerSaveError('');
     setOwnerSaveMsg('Login e senha do gerente atualizados com sucesso!');
     setTimeout(() => setOwnerSaveMsg(''), 3000);
-  };
-
-  const toggleMonthFilter = (monthNum: number) => {
-    setSelectedMonths((prev) =>
-      prev.includes(monthNum)
-        ? prev.filter((m) => m !== monthNum)
-        : [...prev, monthNum].sort((a, b) => a - b)
-    );
   };
 
   if (!sessionUser) {
@@ -758,9 +840,9 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
     { id: 'pre-agendados', label: 'Pré-agendados', icon: Clock, badge: preBookings.length || undefined },
     { id: 'agenda', label: 'Agenda e Horários', icon: Calendar },
     { id: 'clientes', label: 'Clientes e Garagem', icon: Users },
-    { id: 'revisoes', label: 'Revisões (6m)', icon: RefreshCw, badge: REACTIVATION_LIST.length },
+    { id: 'revisoes', label: 'Revisões', icon: RefreshCw, badge: reviews.length || undefined },
+    { id: 'dados-clientes', label: 'Dados dos clientes', icon: ClipboardList, badge: leads.length || undefined },
     { id: 'atendentes', label: 'Atendentes', icon: UserPlus, badge: attendants.length, ownerOnly: true },
-    { id: 'atendimentos', label: 'Atendimentos', icon: ClipboardList, ownerOnly: true },
     { id: 'precos', label: 'Tabela de Preços', icon: DollarSign, ownerOnly: true },
     { id: 'edicao', label: 'Edição do site', icon: Palette, ownerOnly: true },
     { id: 'financeiro', label: 'Resumo Financeiro', icon: BarChart3, ownerOnly: true },
@@ -903,9 +985,9 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                 {activeTab === 'pre-agendados' && 'PRÉ-AGENDADOS'}
                 {activeTab === 'agenda' && 'AGENDA E HORÁRIOS'}
                 {activeTab === 'clientes' && 'CLIENTES E GARAGEM'}
-                {activeTab === 'revisoes' && 'REVISÕES (6 MESES)'}
+                {activeTab === 'revisoes' && 'REVISÕES'}
                 {activeTab === 'atendentes' && 'CONTAS DE ATENDENTES'}
-                {activeTab === 'atendimentos' && 'ATENDIMENTOS POR ATENDENTE'}
+                {activeTab === 'dados-clientes' && 'DADOS DOS CLIENTES'}
                 {activeTab === 'precos' && 'TABELA DE PREÇOS'}
                 {activeTab === 'edicao' && 'EDIÇÃO DO SITE'}
                 {activeTab === 'financeiro' && 'RESUMO FINANCEIRO'}
@@ -980,20 +1062,20 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
 
             <div className="rounded-xl border border-[#241D0B] bg-[#0C0A06] p-4">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] text-[#A89F95]">Prontos para manutenção</p>
+                <p className="text-[11px] text-[#A89F95]">Revisões em andamento</p>
                 <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
-                  180+ dias
+                  Pós-serviço
                 </span>
               </div>
               <p className="mt-2 font-[family-name:var(--font-display)] text-2xl text-[#FCBA25]">
-                {REACTIVATION_LIST.length}
+                {reviews.length}
               </p>
               <button
                 type="button"
                 onClick={() => setActiveTab('revisoes')}
                 className="mt-1 text-[11px] text-[#D1C0A6] hover:text-[#FCBA25]"
               >
-                Ver lista de reativação →
+                Ver aba Revisões →
               </button>
             </div>
           </div>
@@ -1072,12 +1154,13 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
 
                                 <h3 className="mt-2 text-xs font-bold text-[#F5F1EA]">
                                   {order.vehicle}
+                                  {order.color ? ` · ${order.color}` : ''}
                                 </h3>
                                 <p className="text-[11px] text-[#A89F95]">{order.client}</p>
-                                {order.attendantName && (
-                                  <p className="mt-0.5 font-[family-name:var(--font-mono)] text-[10px] text-[#FCBA25]/85">
-                                    Atend.: {order.attendantName}
-                                  </p>
+                                {order.isReviewRequest && (
+                                  <span className="mt-1 inline-block rounded-full border border-[#FCBA25]/45 bg-[#211907] px-2 py-0.5 font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.12em] text-[#FCBA25]">
+                                    Pedido de Revisão
+                                  </span>
                                 )}
 
                                 <div className="mt-2.5 space-y-1">
@@ -1105,10 +1188,32 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
 
                                 <div className="mt-3 space-y-1.5">
                                   {isLast ? (
-                                    <div className="flex items-center justify-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 py-1.5 text-[11px] font-medium text-emerald-300">
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                      <span>Pronto para entrega</span>
-                                    </div>
+                                    <>
+                                      <div className="flex items-center justify-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 py-1.5 text-[11px] font-medium text-emerald-300">
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        <span>Pronto para entrega</span>
+                                      </div>
+                                      <a
+                                        href={buildDirectWhatsAppUrl(
+                                          order.phone,
+                                          `Olá ${order.client}! Aqui é da G30 Estética Automotiva. Seu veículo ${order.vehicle} (${order.plate}) já está pronto para retirada!`
+                                        )}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex w-full items-center justify-center gap-1.5 rounded-full border border-emerald-500/50 bg-emerald-500/15 py-1.5 text-[11px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-500 hover:text-black"
+                                      >
+                                        <MessageCircle className="h-3.5 w-3.5" />
+                                        <span>Avisar para o cliente</span>
+                                      </a>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveFromPatio(order)}
+                                        className="flex w-full items-center justify-center gap-1.5 rounded-full border border-[#FCBA25]/45 bg-[#231A07] py-1.5 text-[11px] font-semibold text-[#FCBA25] transition-colors hover:bg-[#FCBA25] hover:text-black"
+                                      >
+                                        <Check className="h-3.5 w-3.5" />
+                                        <span>Retirar do pátio</span>
+                                      </button>
+                                    </>
                                   ) : (
                                     <button
                                       type="button"
@@ -1180,7 +1285,8 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                           {quote.id}
                         </span>
                         <span className="text-sm font-bold text-[#F5F1EA]">
-                          {quote.vehicle} · {quote.plate}
+                          {quote.vehicle}
+                          {quote.color ? ` (${quote.color})` : ''} · {quote.plate}
                         </span>
                         <span className="rounded-full border border-[#2C220D] bg-black/60 px-2 py-0.5 text-[10px] text-[#A89F95]">
                           {quote.size}
@@ -1188,6 +1294,11 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                         {quote.levaTraz && (
                           <span className="rounded-full border border-[#3A2B0A] bg-[#161107] px-2 py-0.5 text-[10px] text-[#FCBA25]">
                             Leva e Traz
+                          </span>
+                        )}
+                        {quote.isReviewRequest && (
+                          <span className="rounded-full border border-[#FCBA25]/45 bg-[#211907] px-2 py-0.5 text-[10px] font-semibold text-[#FCBA25]">
+                            Pedido de Revisão
                           </span>
                         )}
                       </div>
@@ -1220,10 +1331,18 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
 
                       <button
                         type="button"
-                        onClick={() => handleApproveQuoteToPre(quote)}
+                        onClick={() => handleApproveQuoteToPatio(quote)}
                         className="shiny-cta px-4 py-2 text-xs font-semibold"
                       >
-                        <span className="shiny-cta-label">Aprovar para Pré-agendados →</span>
+                        <span className="shiny-cta-label">Aceitar → Pátio</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleApproveQuoteToPre(quote)}
+                        className="rounded-full border border-[#3A2B0A] bg-[#161107] px-3.5 py-2 text-xs font-medium text-[#D1C0A6] transition-colors hover:border-[#FCBA25] hover:text-[#FCBA25]"
+                      >
+                        Pré-agendar
                       </button>
 
                       <button
@@ -1340,7 +1459,6 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                       <th className="px-4 py-3">Cliente</th>
                       <th className="px-4 py-3">Veículo</th>
                       <th className="px-4 py-3">Placa</th>
-                      <th className="px-4 py-3">Atendente</th>
                       <th className="px-4 py-3">Etapa</th>
                       <th className="px-4 py-3 text-right">Valor</th>
                     </tr>
@@ -1352,12 +1470,12 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                           {o.os}
                         </td>
                         <td className="px-4 py-3 font-medium text-[#F5F1EA]">{o.client}</td>
-                        <td className="px-4 py-3 text-[#D1C0A6]">{o.vehicle}</td>
+                        <td className="px-4 py-3 text-[#D1C0A6]">
+                          {o.vehicle}
+                          {o.color ? ` · ${o.color}` : ''}
+                        </td>
                         <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[#A89F95]">
                           {o.plate}
-                        </td>
-                        <td className="px-4 py-3 text-[#A89F95]">
-                          {o.attendantName || '—'}
                         </td>
                         <td className="px-4 py-3">
                           <span className="rounded-full border border-[#3A2B0A] bg-[#181207] px-2.5 py-0.5 text-[10px] text-[#FCBA25]">
@@ -1375,40 +1493,68 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* TAB: REVISÕES 6M */}
+          {/* TAB: REVISÕES */}
           {activeTab === 'revisoes' && (
             <div className="mt-6 space-y-3">
-              {REACTIVATION_LIST.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5 sm:flex-row sm:items-center"
-                >
-                  <div>
-                    <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.16em] text-[#FCBA25]">
-                      {item.daysAgo} dias desde o serviço · Revisão semestral
-                    </span>
-                    <h3 className="mt-1 text-sm font-bold text-[#F5F1EA]">
-                      {item.client} · {item.vehicle} ({item.plate})
-                    </h3>
-                    <p className="mt-0.5 text-xs text-[#A89F95]">
-                      Último serviço: {item.lastService}
-                    </p>
-                  </div>
-                  <a
-                    href={buildWhatsAppUrl(
-                      `Olá ${item.client}! Aqui é da G30 Estética Automotiva. Já completou 6 meses da sua ${item.lastService}. Vamos agendar a revisão de garantia?`
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="shiny-cta inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold"
-                  >
-                    <span className="shiny-cta-label inline-flex items-center gap-1.5">
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Chamar no WhatsApp
-                    </span>
-                  </a>
+              {reviews.length === 0 ? (
+                <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-8 text-center text-sm text-[#A89F95]">
+                  Nenhum veículo em revisão no momento. Quando um orçamento marcado com{' '}
+                  <strong className="text-[#FCBA25]">Pedido de Revisão</strong> for finalizado no
+                  Pátio, ele aparecerá aqui com o tempo corrido.
                 </div>
-              ))}
+              ) : (
+                reviews.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5 sm:flex-row sm:items-center"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full border border-[#FCBA25]/45 bg-[#211907] px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-[#FCBA25]">
+                          Tempo corrido: {formatElapsed(item.startedAt, nowMs)}
+                        </span>
+                        <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+                          {item.os} · {item.plate}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-[#F5F1EA]">
+                        {item.client} · {item.vehicle}
+                        {item.color ? ` (${item.color})` : ''}
+                      </h3>
+                      <p className="text-xs text-[#D1C0A6]">
+                        {item.services.join(' + ')} · {item.phone}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={buildDirectWhatsAppUrl(
+                          item.phone,
+                          `Olá ${item.client}! Aqui é da G30 Estética Automotiva. Sobre a revisão do seu ${item.vehicle} (${item.plate}):`
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="shiny-cta inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold"
+                      >
+                        <span className="shiny-cta-label inline-flex items-center gap-1.5">
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          WhatsApp
+                        </span>
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReviews((prev) => prev.filter((r) => r.id !== item.id))
+                        }
+                        className="rounded-xl border border-[#2C220D] bg-black/60 px-3 py-2 text-xs text-[#A89F95] transition-colors hover:border-[#FCBA25] hover:text-[#F5F1EA]"
+                      >
+                        Concluir revisão
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           )}
 
@@ -1526,206 +1672,105 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* OWNER ONLY TAB: ATENDIMENTOS POR ATENDENTE */}
-          {activeTab === 'atendimentos' && isOwner && (
-            <div className="mt-6 space-y-6">
-              {/* Period & Attendant Filters */}
-              <div className="space-y-4 rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-5">
-                <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                  <div>
-                    <p className="text-xs font-semibold text-[#F5F1EA]">
-                      Filtro por período e atendente
-                    </p>
-                    <p className="text-[11px] text-[#A89F95]">
-                      Selecione o ano e um ou mais meses para somar os serviços feitos por cada
-                      funcionário.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <select
-                      aria-label="Filtrar por ano"
-                      value={filterYear}
-                      onChange={(e) => setFilterYear(Number(e.target.value))}
-                      className="rounded-xl border border-[#3A2B0A] bg-black/75 px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-[#FCBA25] outline-none focus:border-[#FCBA25]"
-                    >
-                      {availableYears.map((y) => (
-                        <option key={y} value={y}>
-                          Ano {y}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      aria-label="Filtrar por atendente"
-                      value={filterAttendantId}
-                      onChange={(e) => setFilterAttendantId(e.target.value)}
-                      className="rounded-xl border border-[#3A2B0A] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
-                    >
-                      <option value="all">Todos os atendentes</option>
-                      {attendants.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+          {/* TAB: DADOS DOS CLIENTES (LEADS — ACESSÍVEL PARA DONO E ATENDENTE) */}
+          {activeTab === 'dados-clientes' && (
+            <div className="mt-6 space-y-4">
+              <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-4 sm:flex-row sm:items-center">
+                <div>
+                  <p className="text-xs font-semibold text-[#F5F1EA]">
+                    Leads e Dados dos Clientes
+                  </p>
+                  <p className="text-[11px] text-[#A89F95]">
+                    Todos os clientes com orçamento aceito ou serviço finalizado ficam salvos aqui
+                    com acesso direto ao WhatsApp.
+                  </p>
                 </div>
-
-                {/* Multi-select Months */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMonths([])}
-                    className={`rounded-full border px-3 py-1 font-[family-name:var(--font-mono)] text-[11px] transition-colors ${
-                      selectedMonths.length === 0
-                        ? 'border-[#FCBA25] bg-[#FCBA25] font-bold text-black'
-                        : 'border-[#2C220D] bg-black/60 text-[#D1C0A6] hover:border-[#FCBA25]'
-                    }`}
-                  >
-                    Todos os meses
-                  </button>
-                  {MONTH_OPTIONS.map((m) => {
-                    const active = selectedMonths.includes(m.num);
-                    return (
-                      <button
-                        key={m.num}
-                        type="button"
-                        onClick={() => toggleMonthFilter(m.num)}
-                        className={`rounded-full border px-3 py-1 font-[family-name:var(--font-mono)] text-[11px] transition-colors ${
-                          active
-                            ? 'border-[#FCBA25] bg-[#211907] font-semibold text-[#FCBA25]'
-                            : 'border-[#2C220D] bg-black/60 text-[#A89F95] hover:border-[#4A3B17] hover:text-[#F5F1EA]'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    );
-                  })}
+                <div className="relative w-full sm:w-80">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A89F95]" />
+                  <input
+                    type="text"
+                    value={leadSearch}
+                    onChange={(e) => setLeadSearch(e.target.value)}
+                    placeholder="Buscar por nome, modelo, cor ou placa..."
+                    className="w-full rounded-xl border border-[#2C220D] bg-black/75 py-2 pl-9 pr-3 text-xs text-[#F5F1EA] placeholder-[#A89F95]/70 outline-none focus:border-[#FCBA25]"
+                  />
                 </div>
               </div>
 
-              {/* Attendant Profiles */}
-              <div className="space-y-4">
-                {attendantReports.map(({ attendant, orders: attOrders, totalValue, serviceBreakdown }) => (
-                  <div
-                    key={attendant.id}
-                    className="rounded-2xl border border-[#33270B] bg-[#0D0B07] p-6"
-                  >
-                    {/* Header */}
-                    <div className="flex flex-col justify-between gap-4 border-b border-[#241D0B] pb-4 sm:flex-row sm:items-center">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#FCBA25]/50 bg-[#211907] font-[family-name:var(--font-mono)] text-xs font-bold text-[#FCBA25]">
-                            {attendant.name
-                              .split(' ')
-                              .slice(0, 2)
-                              .map((p) => p[0])
-                              .join('')
-                              .toUpperCase()}
+              {filteredLeads.length === 0 ? (
+                <div className="rounded-2xl border border-[#241D0B] bg-[#0C0A06] p-8 text-center text-sm text-[#A89F95]">
+                  Nenhum cliente encontrado. Aceite um orçamento ou finalize um serviço para
+                  registrar o lead aqui.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {filteredLeads.map((lead) => (
+                    <div
+                      key={lead.id}
+                      className="flex flex-col justify-between gap-4 rounded-2xl border border-[#33270B] bg-[#0D0B07] p-5"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-sm font-bold text-[#F5F1EA]">{lead.client}</h3>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] ${
+                              lead.status === 'Finalizado'
+                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                                : 'border-[#FCBA25]/45 bg-[#211907] text-[#FCBA25]'
+                            }`}
+                          >
+                            {lead.status}
                           </span>
-                          <div>
-                            <h2 className="font-[family-name:var(--font-display)] text-lg text-[#F5F1EA]">
-                              {attendant.name}
-                            </h2>
-                            <p className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
-                              {attendant.email}
-                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                          <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
+                            <span className="block text-[10px] text-[#A89F95]">Modelo</span>
+                            <span className="font-medium text-[#F5F1EA]">{lead.vehicle}</span>
+                          </div>
+                          <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
+                            <span className="block text-[10px] text-[#A89F95]">Cor</span>
+                            <span className="font-medium text-[#F5F1EA]">{lead.color}</span>
+                          </div>
+                          <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
+                            <span className="block text-[10px] text-[#A89F95]">Placa</span>
+                            <span className="font-[family-name:var(--font-mono)] font-semibold text-[#FCBA25]">
+                              {lead.plate}
+                            </span>
+                          </div>
+                          <div className="rounded-lg border border-[#241D0B] bg-black/50 px-3 py-2">
+                            <span className="block text-[10px] text-[#A89F95]">Telefone</span>
+                            <span className="font-[family-name:var(--font-mono)] text-[#D1C0A6]">
+                              {lead.phone}
+                            </span>
                           </div>
                         </div>
+
+                        <p className="pt-1 text-[11px] text-[#A89F95]">
+                          {lead.services.join(' + ')}
+                        </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-4">
-                        <div className="rounded-xl border border-[#241D0B] bg-black/60 px-4 py-2 text-right">
-                          <p className="text-[10px] text-[#A89F95]">Atendimentos / OS</p>
-                          <p className="font-[family-name:var(--font-display)] text-lg text-[#F5F1EA]">
-                            {attOrders.length}
-                          </p>
-                        </div>
-                        <div className="rounded-xl border border-[#FCBA25]/45 bg-[#211907] px-4 py-2 text-right">
-                          <p className="text-[10px] text-[#D1C0A6]">Total somado</p>
-                          <p className="font-[family-name:var(--font-display)] text-lg text-[#FCBA25]">
-                            {formatBRL(totalValue)}
-                          </p>
-                        </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-[#241D0B] pt-3">
+                        <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
+                          {lead.createdAt}
+                        </span>
+                        <a
+                          href={buildDirectWhatsAppUrl(lead.phone)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shiny-cta inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold"
+                        >
+                          <span className="shiny-cta-label inline-flex items-center gap-1.5">
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Ir para WhatsApp
+                          </span>
+                        </a>
                       </div>
                     </div>
-
-                    {attOrders.length === 0 ? (
-                      <p className="mt-4 text-xs text-[#A89F95]">
-                        Nenhum serviço registrado para este atendente no período selecionado.
-                      </p>
-                    ) : (
-                      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12">
-                        {/* Service Types Summary */}
-                        <div className="space-y-2 lg:col-span-5">
-                          <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.16em] text-[#FCBA25]">
-                            Tipos de serviços realizados
-                          </p>
-                          <div className="space-y-2">
-                            {serviceBreakdown.map((sb) => (
-                              <div
-                                key={sb.name}
-                                className="flex items-center justify-between gap-2 rounded-xl border border-[#241D0B] bg-black/50 px-3 py-2 text-xs"
-                              >
-                                <span className="truncate text-[#D1C0A6]">
-                                  <strong className="font-[family-name:var(--font-mono)] text-[#FCBA25]">
-                                    {sb.count}x
-                                  </strong>{' '}
-                                  {sb.name}
-                                </span>
-                                <span className="shrink-0 font-[family-name:var(--font-mono)] font-semibold text-[#F5F1EA]">
-                                  {formatBRL(sb.totalValue)}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Detailed Orders List */}
-                        <div className="space-y-2 lg:col-span-7">
-                          <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.16em] text-[#D1C0A6]">
-                            Serviços / OS do atendente
-                          </p>
-                          <div className="space-y-2">
-                            {attOrders.map((ord) => (
-                              <div
-                                key={ord.os}
-                                className="flex flex-col justify-between gap-2 rounded-xl border border-[#241D0B] bg-black/60 p-3 sm:flex-row sm:items-center"
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-[family-name:var(--font-mono)] text-[11px] font-bold text-[#FCBA25]">
-                                      {ord.os}
-                                    </span>
-                                    <span className="text-xs font-semibold text-[#F5F1EA]">
-                                      {ord.vehicle} ({ord.plate})
-                                    </span>
-                                    <span className="rounded-full border border-[#3A2B0A] bg-[#141007] px-2 py-0.5 text-[10px] text-[#D1C0A6]">
-                                      {ord.stage}
-                                    </span>
-                                  </div>
-                                  <p className="mt-0.5 truncate text-[11px] text-[#A89F95]">
-                                    Cliente: {ord.client} · {ord.services.join(' + ')}
-                                  </p>
-                                </div>
-                                <div className="shrink-0 text-right">
-                                  <p className="font-[family-name:var(--font-mono)] text-xs font-bold text-[#F5F1EA]">
-                                    {formatBRL(ord.value)}
-                                  </p>
-                                  <p className="font-[family-name:var(--font-mono)] text-[10px] text-[#A89F95]">
-                                    {ord.createdDate || todayIsoDate()}
-                                  </p>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -2000,7 +2045,30 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
               <span className="font-[family-name:var(--font-mono)] text-sm font-bold text-[#FCBA25]">
                 {formatBRL(selectedOrder.value)}
               </span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {selectedOrder.stage === 'Pronto' && (
+                  <>
+                    <a
+                      href={buildDirectWhatsAppUrl(
+                        selectedOrder.phone,
+                        `Olá ${selectedOrder.client}! Aqui é da G30 Estética Automotiva. Seu veículo ${selectedOrder.vehicle} (${selectedOrder.plate}) já está pronto para retirada!`
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500 hover:text-black"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Avisar para o cliente
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFromPatio(selectedOrder)}
+                      className="rounded-full border border-[#FCBA25]/50 bg-[#231A07] px-3.5 py-2 text-xs font-semibold text-[#FCBA25] hover:bg-[#FCBA25] hover:text-black"
+                    >
+                      Retirar do pátio
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2049,17 +2117,28 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
               Nova Ordem de Serviço
             </h2>
             <form onSubmit={handleCreateOs} className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs text-[#D1C0A6]">Cliente *</label>
-                <input
-                  required
-                  value={newClient}
-                  onChange={(e) => setNewClient(e.target.value)}
-                  placeholder="Ex.: João Pedro"
-                  className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
-                />
-              </div>
               <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-[#D1C0A6]">Cliente *</label>
+                  <input
+                    required
+                    value={newClient}
+                    onChange={(e) => setNewClient(e.target.value)}
+                    placeholder="Ex.: João Pedro"
+                    className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-[#D1C0A6]">WhatsApp</label>
+                  <input
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="(62) 99999-0000"
+                    className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs text-[#D1C0A6]">Veículo *</label>
                   <input
@@ -2067,6 +2146,15 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                     value={newVehicle}
                     onChange={(e) => setNewVehicle(e.target.value)}
                     placeholder="Ex.: Hilux SRX"
+                    className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-[#D1C0A6]">Cor</label>
+                  <input
+                    value={newColor}
+                    onChange={(e) => setNewColor(e.target.value)}
+                    placeholder="Ex.: Preto"
                     className="mt-1 w-full rounded-xl border border-[#2C220D] bg-black/75 px-3 py-2 text-xs text-[#F5F1EA] outline-none focus:border-[#FCBA25]"
                   />
                 </div>
@@ -2080,6 +2168,15 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                   />
                 </div>
               </div>
+              <label className="flex items-center gap-2 pt-0.5 text-xs text-[#D1C0A6]">
+                <input
+                  type="checkbox"
+                  checked={newReviewRequest}
+                  onChange={(e) => setNewReviewRequest(e.target.checked)}
+                  className="h-4 w-4 accent-[#FCBA25]"
+                />
+                <span>Pedido de Revisão (vai para aba Revisões ao finalizar)</span>
+              </label>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-[#D1C0A6]">Porte</label>
