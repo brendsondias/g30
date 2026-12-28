@@ -168,6 +168,10 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   const [dragOverStage, setDragOverStage] = useState<KanbanStage | null>(null);
 
   const [selectedOrder, setSelectedOrder] = useState<CrmOrder | null>(null);
+  const [cancelConfirmTarget, setCancelConfirmTarget] = useState<{
+    order: CrmOrder;
+    source: 'patio' | 'espera';
+  } | null>(null);
   const [newOsOpen, setNewOsOpen] = useState(false);
 
   // New OS form state (supports multiple services)
@@ -501,10 +505,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   };
 
   const handleCancelPatioOrder = (order: CrmOrder) => {
-    setOrders((prev) => prev.filter((o) => o.os !== order.os));
-    if (selectedOrder?.os === order.os) {
-      setSelectedOrder(null);
-    }
+    setCancelConfirmTarget({ order, source: 'patio' });
   };
 
   const handleMoveToWaiting = (order: CrmOrder) => {
@@ -522,7 +523,21 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   };
 
   const handleCancelWaitingOrder = (order: CrmOrder) => {
-    setWaitingOrders((prev) => prev.filter((o) => o.os !== order.os));
+    setCancelConfirmTarget({ order, source: 'espera' });
+  };
+
+  const confirmCancelOrder = () => {
+    if (!cancelConfirmTarget) return;
+    const { order, source } = cancelConfirmTarget;
+    if (source === 'patio') {
+      setOrders((prev) => prev.filter((o) => o.os !== order.os));
+    } else {
+      setWaitingOrders((prev) => prev.filter((o) => o.os !== order.os));
+    }
+    if (selectedOrder?.os === order.os) {
+      setSelectedOrder(null);
+    }
+    setCancelConfirmTarget(null);
   };
 
   const advanceStage = (order: CrmOrder) => {
@@ -2399,6 +2414,55 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                   <span className="shiny-cta-label">Concluir</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirmação de Cancelamento */}
+      {cancelConfirmTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar cancelamento do serviço"
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setCancelConfirmTarget(null)}
+        >
+          <div
+            className="relative w-full max-w-md rounded-2xl border border-red-500/40 bg-[#0D0B07] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="font-[family-name:var(--font-display)] text-lg text-[#F5F1EA]">
+              Tem certeza que deseja cancelar este serviço?
+            </h2>
+            <p className="mt-2 text-xs text-[#D1C0A6]">
+              <strong>{cancelConfirmTarget.order.os}</strong> ·{' '}
+              {cancelConfirmTarget.order.vehicle} ({cancelConfirmTarget.order.plate}) —{' '}
+              {cancelConfirmTarget.order.client}
+            </p>
+            <p className="mt-1.5 text-xs text-[#A89F95]">
+              O veículo será removido de{' '}
+              <strong>
+                {cancelConfirmTarget.source === 'patio' ? 'Pátio' : 'Em espera'}
+              </strong>{' '}
+              e esta ação não pode ser desfeita.
+            </p>
+
+            <div className="mt-6 flex flex-wrap justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCancelConfirmTarget(null)}
+                className="rounded-full border border-[#3A2B0A] bg-[#141007] px-4 py-2 text-xs font-medium text-[#F5F1EA] hover:border-[#FCBA25]"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={confirmCancelOrder}
+                className="rounded-full border border-red-500/60 bg-red-600/85 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-500"
+              >
+                Sim, cancelar serviço
+              </button>
             </div>
           </div>
         </div>
