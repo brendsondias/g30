@@ -20,7 +20,12 @@ export const HeroEmblem3D: React.FC = () => {
       alpha: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    const gl = renderer.getContext();
+    const debugInfo = gl?.getExtension('WEBGL_debug_renderer_info');
+    const glRenderer = debugInfo ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '') : '';
+    const isSoftwareWebGL = /swiftshader|llvmpipe|software/i.test(glRenderer);
+
+    renderer.setPixelRatio(isSoftwareWebGL ? 1 : Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
@@ -232,6 +237,7 @@ export const HeroEmblem3D: React.FC = () => {
     };
 
     const startLoop = () => {
+      if (isSoftwareWebGL && !isDragging) return;
       if (!raf && isVisible && !document.hidden) {
         raf = requestAnimationFrame(animate);
       }
@@ -252,6 +258,10 @@ export const HeroEmblem3D: React.FC = () => {
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     animate();
+    if (isSoftwareWebGL) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
 
     return () => {
       cancelAnimationFrame(raf);

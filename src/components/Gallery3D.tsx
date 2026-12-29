@@ -250,6 +250,8 @@ export const Gallery3D: React.FC<Gallery3DProps> = ({
                     <img
                       src={slide.image}
                       alt={slide.title}
+                      width={960}
+                      height={720}
                       loading="lazy"
                       draggable={false}
                       className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"

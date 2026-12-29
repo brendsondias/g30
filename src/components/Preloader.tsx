@@ -9,7 +9,7 @@ export const Preloader: React.FC = () => {
   useEffect(() => {
     let frame = 0;
     const start = performance.now();
-    const duration = 680;
+    const duration = 220;
 
     const tick = (now: number) => {
       const elapsed = now - start;
@@ -18,8 +18,8 @@ export const Preloader: React.FC = () => {
       if (pct < 100) {
         frame = requestAnimationFrame(tick);
       } else {
-        setTimeout(() => setDone(true), 120);
-        setTimeout(() => setHidden(true), 520);
+        setTimeout(() => setDone(true), 40);
+        setTimeout(() => setHidden(true), 280);
       }
     };
 

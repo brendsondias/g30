@@ -177,6 +177,8 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
                 <img
                   src={current.afterImage}
                   alt={`${current.title} - Depois`}
+                  width={960}
+                  height={600}
                   decoding="sync"
                   draggable={false}
                   style={current.afterPos ? { objectPosition: current.afterPos } : undefined}
@@ -187,6 +189,8 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
                 <img
                   src={current.beforeImage}
                   alt={`${current.title} - Antes`}
+                  width={960}
+                  height={600}
                   decoding="sync"
                   draggable={false}
                   style={{
