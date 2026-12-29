@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MoveHorizontal } from 'lucide-react';
 import { BEFORE_AFTER_ITEMS, type BeforeAfterItem } from '../data/siteData';
 import { BorderBeam } from './BorderBeam';
@@ -17,8 +17,42 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState(items[0]?.id || BEFORE_AFTER_ITEMS[0].id);
   const [percent, setPercent] = useState(50);
+  const sectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
+  const preloadedRef = useRef(false);
+
+  const preloadAllImages = () => {
+    if (preloadedRef.current) return;
+    preloadedRef.current = true;
+    items.forEach((item) => {
+      [item.beforeImage, item.afterImage].forEach((src) => {
+        if (!src) return;
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => {});
+        }
+      });
+    });
+  };
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          preloadAllImages();
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '600px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [items]);
 
   const current = items.find((item) => item.id === selectedId) || items[0] || BEFORE_AFTER_ITEMS[0];
 
@@ -61,7 +95,10 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
   };
 
   return (
-    <section className="relative border-t border-[#1E1011] bg-[#090707] py-12 sm:py-20 lg:py-24">
+    <section
+      ref={sectionRef}
+      className="relative border-t border-[#1E1011] bg-[#090707] py-12 sm:py-20 lg:py-24"
+    >
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
           {/* Left Controls */}
@@ -88,7 +125,9 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    onMouseEnter={preloadAllImages}
                     onClick={() => {
+                      preloadAllImages();
                       setSelectedId(item.id);
                       setPercent(50);
                     }}
@@ -138,6 +177,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
                 <img
                   src={current.afterImage}
                   alt={`${current.title} - Depois`}
+                  decoding="sync"
                   draggable={false}
                   style={current.afterPos ? { objectPosition: current.afterPos } : undefined}
                   className="h-full w-full object-cover"
@@ -147,6 +187,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
                 <img
                   src={current.beforeImage}
                   alt={`${current.title} - Antes`}
+                  decoding="sync"
                   draggable={false}
                   style={{
                     clipPath: `inset(0px ${100 - percent}% 0px 0px)`,
