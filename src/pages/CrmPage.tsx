@@ -100,6 +100,10 @@ type CrmTab =
   | 'financeiro'
   | 'conta';
 
+function hasReviewService(services?: string[]): boolean {
+  return Array.isArray(services) && services.some((s) => s.toLowerCase().includes('revis'));
+}
+
 function buildDirectWhatsAppUrl(phone: string, text?: string): string {
   const rawDigits = String(phone || '').replace(/\D/g, '');
   const digits =
@@ -401,7 +405,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
   };
 
   const ensureReviewFromOrder = (order: CrmOrder) => {
-    if (!order.isReviewRequest) return;
+    if (!order.isReviewRequest && !hasReviewService(order.services)) return;
     setReviews((prev) => {
       if (prev.some((r) => r.os === order.os)) return prev;
       const entry: ReviewEntry = {
@@ -595,7 +599,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       estimatedDelivery: 'A definir na vistoria',
       notes: 'OS criada pelo Painel do Pátio G30 Estética Automotiva.',
       createdDate: todayIsoDate(),
-      isReviewRequest: newReviewRequest,
+      isReviewRequest: newReviewRequest || hasReviewService(newServices),
     };
     setOrders((prev) => [created, ...prev]);
     upsertLead({
@@ -642,7 +646,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
         quote.notes ||
         (quote.levaTraz ? 'Solicitado Leva e Traz em Goiânia.' : 'Entrega presencial na Setor Bueno.'),
       createdDate: todayIsoDate(),
-      isReviewRequest: quote.isReviewRequest,
+      isReviewRequest: Boolean(quote.isReviewRequest || hasReviewService(quote.services)),
     };
     setOrders((prev) => [created, ...prev]);
     upsertLead({
@@ -677,7 +681,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
       estimatedValue: quote.estimatedValue,
       levaTraz: quote.levaTraz,
       notes: quote.notes,
-      isReviewRequest: quote.isReviewRequest,
+      isReviewRequest: Boolean(quote.isReviewRequest || hasReviewService(quote.services)),
     };
     setPreBookings((prev) => [createdPre, ...prev]);
     upsertLead({
@@ -726,7 +730,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
         pre.notes ||
         (pre.levaTraz ? 'Solicitado Leva e Traz em Goiânia.' : 'Entrega presencial na Setor Bueno.'),
       createdDate: todayIsoDate(),
-      isReviewRequest: pre.isReviewRequest,
+      isReviewRequest: Boolean(pre.isReviewRequest || hasReviewService(pre.services)),
     };
     setOrders((prev) => [created, ...prev]);
     upsertLead({
@@ -1229,7 +1233,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                                   {order.color ? ` · ${order.color}` : ''}
                                 </h3>
                                 <p className="text-[11px] text-[#A89F95]">{order.client}</p>
-                                {order.isReviewRequest && (
+                                {(order.isReviewRequest || hasReviewService(order.services)) && (
                                   <span className="mt-1 inline-block rounded-full border border-[#FCBA25]/45 bg-[#211907] px-2 py-0.5 font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.12em] text-[#FCBA25]">
                                     Pedido de Revisão
                                   </span>
@@ -1452,7 +1456,7 @@ export const CrmPage: React.FC<CrmPageProps> = ({ onNavigate }) => {
                             Leva e Traz
                           </span>
                         )}
-                        {quote.isReviewRequest && (
+                        {(quote.isReviewRequest || hasReviewService(quote.services)) && (
                           <span className="rounded-full border border-[#FCBA25]/45 bg-[#211907] px-2 py-0.5 text-[10px] font-semibold text-[#FCBA25]">
                             Pedido de Revisão
                           </span>
